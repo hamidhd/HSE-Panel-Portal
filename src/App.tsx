@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react';
+import { Menu, SlidersHorizontal } from 'lucide-react';
+import { AnalyticsView } from './components/AnalyticsView';
+import { AppsCatalogView } from './components/AppsCatalogView';
+import { IntegratedViewer } from './components/IntegratedViewer';
+import { OverviewView } from './components/OverviewView';
+import { QuickEditModal } from './components/QuickEditModal';
+import { SettingsDeployView } from './components/SettingsDeployView';
+import { Sidebar } from './components/Sidebar';
+import { DEFAULT_PORTAL_CONFIG, STORAGE_KEY } from './data/defaultPortalData';
+import { HeadlineKpis, PortalConfigState, PortalView } from './types/portal';
+
+const VIEW_LABELS: Record<PortalView, string> = {
+  overview: 'داشبورد مرکزی',
+  apps: 'سامانه‌ها و دسترسی سریع',
+  analytics: 'تحلیل و نمودارها',
+  viewer: 'نمایش یکپارچه سامانه',
+  settings: 'تنظیمات و استقرار سرور',
+};
+
+function loadInitialConfig(): PortalConfigState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_PORTAL_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<PortalConfigState>;
+    if (!parsed.apps || !Array.isArray(parsed.apps) || !parsed.kpis) {
+      return DEFAULT_PORTAL_CONFIG;
+    }
+    return {
+      ...DEFAULT_PORTAL_CONFIG,
+      ...parsed,
+      kpis: { ...DEFAULT_PORTAL_CONFIG.kpis, ...parsed.kpis },
+      apps: parsed.apps,
+    };
+  } catch {
+    return DEFAULT_PORTAL_CONFIG;
+  }
+}
+
+export default function App() {
+  const [config, setConfig] = useState<PortalConfigState>(loadInitialConfig);
+  const [activeView, setActiveView] = useState<PortalView>('overview');
+  const [selectedViewerAppId, setSelectedViewerAppId] = useState<string>('safe');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickEditOpen, setQuickEditOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // Ignore storage quota errors in restricted browsing modes
+    }
+  }, [config]);
+
+  const handleOpenAppInViewer = (appId: string) => {
+    setSelectedViewerAppId(appId);
+    setActiveView('viewer');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigate = (view: PortalView) => {
+    setActiveView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleTogglePin = (appId: string) => {
+    setConfig((prev) => ({
+      ...prev,
+      apps: prev.apps.map((app) =>
+        app.id === appId ? { ...app, pinned: !app.pinned } : app
+      ),
+    }));
+  };
+
+  const handleSaveKpis = (nextKpis: HeadlineKpis) => {
+    setConfig((prev) => ({
+      ...prev,
+      kpis: nextKpis,
+    }));
+  };
+
+  const handleResetConfig = () => {
+    setConfig(DEFAULT_PORTAL_CONFIG);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#F3F5F8] text-slate-900">
+      <Sidebar
+        activeView={activeView}
+        onSelectView={handleNavigate}
+        apps={config.apps}
+        onOpenAppInViewer={handleOpenAppInViewer}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        serverHost={config.serverHost}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Top Header Bar */}
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="باز کردن منو"
+              className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">
+                واحد ایمنی و بهداشت
+              </span>
+              <span className="hidden sm:inline text-slate-300" aria-hidden="true">
+                /
+              </span>
+              <span className="font-bold text-slate-900 truncate whitespace-nowrap">
+                {VIEW_LABELS[activeView]}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setQuickEditOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            ویرایش آمار
+          </button>
+        </header>
+
+        {/* Main Content Canvas */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1440px] w-full mx-auto">
+          {activeView === 'overview' && (
+            <OverviewView
+              config={config}
+              onNavigate={handleNavigate}
+              onOpenAppInViewer={handleOpenAppInViewer}
+              onOpenQuickEdit={() => setQuickEditOpen(true)}
+            />
+          )}
+          {activeView === 'apps' && (
+            <AppsCatalogView
+              apps={config.apps}
+              onTogglePin={handleTogglePin}
+              onOpenAppInViewer={handleOpenAppInViewer}
+            />
+          )}
+          {activeView === 'analytics' && <AnalyticsView />}
+          {activeView === 'viewer' && (
+            <IntegratedViewer
+              apps={config.apps}
+              selectedAppId={selectedViewerAppId}
+              onSelectApp={setSelectedViewerAppId}
+            />
+          )}
+          {activeView === 'settings' && (
+            <SettingsDeployView
+              config={config}
+              onUpdateConfig={setConfig}
+              onResetConfig={handleResetConfig}
+            />
+          )}
+        </main>
+
+        {/* Minimal Quiet Footer */}
+        <footer className="border-t border-slate-200 bg-white px-4 sm:px-6 lg:px-8 py-3.5">
+          <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              {config.organizationName} · {config.unitName}
+            </span>
+            <span className="font-mono text-slate-400" dir="ltr">
+              {config.serverHost} · Intranet HSE Portal
+            </span>
+          </div>
+        </footer>
+      </div>
+
+      <QuickEditModal
+        key={quickEditOpen ? 'open' : 'closed'}
+        open={quickEditOpen}
+        kpis={config.kpis}
+        onClose={() => setQuickEditOpen(false)}
+        onSave={handleSaveKpis}
+      />
+    </div>
+  );
+}
