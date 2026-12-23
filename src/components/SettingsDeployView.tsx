@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  GitBranch,
   RotateCcw,
   Save,
   Server,
@@ -13,7 +14,15 @@ import {
   WINDOWS_SERVER_WEB_CONFIG,
 } from '../data/defaultPortalData';
 import { PortalAppItem, PortalConfigState } from '../types/portal';
+import { mergePortalConfig } from '../utils/configMerge';
 import { copyToClipboard, extractPathFromUrl } from '../utils/format';
+
+const INSTALL_TASK_CMD =
+  'powershell -ExecutionPolicy Bypass -File .\\scripts\\install-auto-update-task.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -IntervalMinutes 10';
+const MANUAL_UPDATE_CMD =
+  'powershell -ExecutionPolicy Bypass -File .\\scripts\\update-windows.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -Force';
+const ROLLBACK_CMD =
+  'powershell -ExecutionPolicy Bypass -File .\\scripts\\update-windows.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -Rollback';
 
 interface SettingsDeployViewProps {
   config: PortalConfigState;
@@ -28,9 +37,14 @@ export function SettingsDeployView({
 }: SettingsDeployViewProps) {
   const [draft, setDraft] = useState<PortalConfigState>(config);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [copiedWebConfig, setCopiedWebConfig] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const buildCommit =
+    typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
+      ? __PORTAL_BUILD_COMMIT__
+      : 'local';
 
   const handleAppChange = (
     appId: string,
@@ -88,9 +102,10 @@ export function SettingsDeployView({
           setImportMessage('ساختار فایل JSON معتبر نیست.');
           return;
         }
-        setDraft(parsed);
-        onUpdateConfig(parsed);
-        setImportMessage('تنظیمات با موفقیت از فایل بازیابی و ذخیره شد.');
+        const merged = mergePortalConfig(parsed);
+        setDraft(merged);
+        onUpdateConfig(merged);
+        setImportMessage('تنظیمات با موفقیت از فایل بازیابی و با نسخه جدید ادغام شد.');
       } catch {
         setImportMessage('خواندن فایل JSON با خطا مواجه شد.');
       }
@@ -99,11 +114,11 @@ export function SettingsDeployView({
     e.target.value = '';
   };
 
-  const handleCopyWebConfig = async () => {
-    const ok = await copyToClipboard(WINDOWS_SERVER_WEB_CONFIG);
+  const handleCopyText = async (key: string, value: string) => {
+    const ok = await copyToClipboard(value);
     if (ok) {
-      setCopiedWebConfig(true);
-      window.setTimeout(() => setCopiedWebConfig(false), 1800);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
     }
   };
 
@@ -303,29 +318,131 @@ export function SettingsDeployView({
         </div>
       </section>
 
+      {/* GitHub Automatic & One-Click Update Workflow */}
+      <section className="rounded-xl bg-white border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <GitBranch className="h-4.5 w-4.5 text-cyan-800" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900">
+              به‌روزرسانی خودکار از GitHub روی ویندوز سرور
+            </h2>
+          </div>
+          <span className="text-xs font-mono text-slate-500" dir="ltr">
+            Build: {buildCommit}
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-600 leading-relaxed">
+          چون سرور به اینترنت دسترسی دارد ولی از بیرون قابل دسترس نیست، اسکریپت‌های داخل پوشه <span className="font-mono text-slate-800" dir="ltr">scripts/</span> به‌صورت دوره‌ای یا با یک کلیک تغییرات جدید را از GitHub دریافت کرده، فقط در صورت تغییر وابستگی‌ها نصب می‌کنند، بیلد می‌گیرند، از نسخه قبلی بکاپ می‌گیرند و نسخه جدید را بدون نیاز به <span className="font-mono" dir="ltr">Ctrl+F5</span> منتشر می‌کنند.
+        </p>
+
+        <div className="space-y-3">
+          <div className="rounded-lg bg-slate-950 text-slate-100 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 text-xs">
+              <span className="text-slate-300">
+                ۱. فعال‌سازی آپدیت خودکار هر ۱۰ دقیقه (یک‌بار با PowerShell Administrator)
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyText('task', INSTALL_TASK_CMD)}
+                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer shrink-0"
+              >
+                {copiedKey === 'task' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی شد
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-3.5 text-xs font-mono text-slate-200 overflow-x-auto" dir="ltr">
+              {INSTALL_TASK_CMD}
+            </pre>
+          </div>
+
+          <div className="rounded-lg bg-slate-950 text-slate-100 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 text-xs">
+              <span className="text-slate-300">
+                ۲. اجرای دستی آپدیت (یا دوبار کلیک روی scripts\update-now.bat)
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyText('manual', MANUAL_UPDATE_CMD)}
+                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer shrink-0"
+              >
+                {copiedKey === 'manual' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی شد
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-3.5 text-xs font-mono text-slate-200 overflow-x-auto" dir="ltr">
+              {MANUAL_UPDATE_CMD}
+            </pre>
+          </div>
+
+          <div className="rounded-lg bg-slate-950 text-slate-100 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 text-xs">
+              <span className="text-slate-300">
+                ۳. بازگشت فوری به نسخه قبلی در صورت نیاز (Rollback)
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyText('rollback', ROLLBACK_CMD)}
+                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer shrink-0"
+              >
+                {copiedKey === 'rollback' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی شد
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    کپی
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-3.5 text-xs font-mono text-slate-200 overflow-x-auto" dir="ltr">
+              {ROLLBACK_CMD}
+            </pre>
+          </div>
+        </div>
+      </section>
+
       {/* Windows Server / IIS Deployment Guide */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 space-y-4">
         <div>
           <h2 className="text-base font-bold text-slate-900">
-            راهنمای راه‌اندازی روی Windows Server (IIS)
+            راهنمای راه‌اندازی اولیه روی Windows Server (IIS)
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            این پورتال به صورت فایل‌های ایستا (Static Build) ساخته می‌شود و در کنار ۷ نرم‌افزار فعلی روی همان سرور <span className="font-mono" dir="ltr">10.1.1.17</span> بدون نیاز به دسترسی بیرونی اجرا می‌شود.
+            فایل <span className="font-mono" dir="ltr">public/web.config</span> به‌صورت خودکار در هر <span className="font-mono" dir="ltr">npm run build</span> داخل پوشه <span className="font-mono" dir="ltr">dist</span> قرار می‌گیرد.
           </p>
         </div>
 
         <ol className="space-y-2.5 text-sm text-slate-700 list-decimal list-inside leading-relaxed">
           <li>
-            روی سیستم توسعه یا سرور، دستور <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">npm run build</span> را اجرا کنید تا خروجی نهایی در پوشه <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">dist</span> ساخته شود.
+            مخزن GitHub پروژه را یک‌بار روی سرور <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">git clone</span> کنید (مثلاً در مسیر <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">C:\apps\danial-hse-portal-src</span>).
           </li>
           <li>
-            محتویات پوشه <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">dist</span> را در مسیر وب‌سایت اصلی IIS (مثلاً <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">C:\inetpub\wwwroot\hse-portal</span>) کپی کنید تا از طریق آدرس <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">http://10.1.1.17/</span> یا پورت دلخواه در دسترس شبکه داخلی باشد.
+            اسکریپت <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">scripts\update-windows.ps1</span> را اجرا کنید تا بیلد گرفته و فایل‌ها همراه با <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">web.config</span> و <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">version.json</span> در <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">C:\inetpub\wwwroot\danial-hse-portal</span> کپی شوند.
           </li>
           <li>
             برای نمایش بدون مشکل هر ۷ سامانه در بخش «نمایش یکپارچه»، بررسی کنید که هدر <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">X-Frame-Options</span> در برنامه‌های داخلی روی <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">SAMEORIGIN</span> تنظیم باشد.
-          </li>
-          <li>
-            فایل <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">web.config</span> زیر را داخل همان پوشه قرار دهید (ماژول URL Rewrite در IIS نصب باشد).
           </li>
           <li>
             چون سرور به اینترنت دسترسی دارد فونت فارسی بارگذاری می‌شود؛ اگر رایانه کاربران دسترسی محدود به اینترنت دارد، فونت <span className="font-medium">Vazirmatn</span> را به صورت محلی در پوشه <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">public/fonts</span> قرار دهید.
@@ -335,14 +452,14 @@ export function SettingsDeployView({
         <div className="rounded-lg bg-slate-950 text-slate-100 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 text-xs">
             <span className="font-mono text-slate-300" dir="ltr">
-              web.config
+              public/web.config
             </span>
             <button
               type="button"
-              onClick={handleCopyWebConfig}
+              onClick={() => handleCopyText('webconfig', WINDOWS_SERVER_WEB_CONFIG)}
               className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer"
             >
-              {copiedWebConfig ? (
+              {copiedKey === 'webconfig' ? (
                 <>
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   کپی شد

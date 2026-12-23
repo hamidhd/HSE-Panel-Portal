@@ -257,10 +257,64 @@ serve -s dist -l 8080
 
 ---
 
-## ۱۳. به‌روزرسانی پورتال در آینده
+## ۱۳. به‌روزرسانی خودکار و یک‌کلیک از GitHub روی Windows Server
 
-هر زمان تغییری در کد یا داده‌های پیش‌فرض (`src/data/defaultPortalData.ts`) دادید:
+از آنجا که ویندوز سرور **به اینترنت دسترسی خروجی دارد** ولی از بیرون شبکه قابل دسترسی نیست، به‌روزرسانی پورتال با روش **Pull از GitHub** طراحی شده است (بدون نیاز به باز کردن هیچ پورت ورودی یا Webhook).
 
-1. دستور `npm run build` را اجرا کنید.
-2. محتویات جدید پوشه `dist/` را روی `C:\inetpub\wwwroot\danial-hse-portal\` جایگزین کنید (**فایل `web.config` را حفظ کنید**).
-3. از کاربران بخواهید در اولین بازدید `Ctrl + F5` بزنند.
+فایل‌های آماده‌شده در پروژه:
+- `public/web.config` — در هر `npm run build` به‌طور خودکار در پوشه `dist/` کپی می‌شود و کش `index.html` و `version.json` را غیرفعال می‌کند تا **همه کاربران بلافاصله نسخه جدید را دریافت کنند**.
+- `vite.config.ts` — روی هر Build فایل `dist/version.json` را با شناسه Commit و زمان ساخت تولید می‌کند.
+- `scripts/update-windows.ps1` — اسکریپت اصلی آپدیت (بررسی Commit جدید از GitHub، نصب وابستگی‌ها فقط در صورت تغییر `package.json`، بیلد امن، بکاپ‌گیری خودکار تا ۵ نسخه قبلی، و جایگزینی با `robocopy /MIR`).
+- `scripts/install-auto-update-task.ps1` — ثبت **Windows Scheduled Task** برای بررسی خودکار GitHub هر ۱۰ دقیقه (قابل تنظیم).
+- `scripts/update-now.bat` — اجرای دستی و یک‌کلیک آپدیت از دسکتاپ سرور.
+
+### راه‌اندازی اولیه روی ویندوز سرور (یک‌بار)
+
+```powershell
+# ۱. کلون کردن مخزن GitHub روی سرور (در پوشه‌ای مجزا از IIS)
+mkdir C:\apps
+cd C:\apps
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git danial-hse-portal-src
+cd C:\apps\danial-hse-portal-src
+
+# ۲. اجرای اولین بیلد و استقرار به IIS (همراه با web.config و version.json)
+powershell -ExecutionPolicy Bypass -File .\scripts\update-windows.ps1 -DeployPath "C:\inetpub\wwwroot\danial-hse-portal" -Force
+```
+
+> اگر مخزن GitHub شما **خصوصی (Private)** است، یک‌بار با **Git Credential Manager** یا **Personal Access Token (Read-only)** روی سرور احراز هویت کنید یا از کلید Deploy Key فقط‌خواندنی استفاده نمایید.
+
+### روش الف: آپدیت خودکار پس از هر Push به GitHub (پیشنهادی)
+
+یک‌بار در PowerShell با دسترسی **Administrator** دستور زیر را اجرا کنید:
+
+```powershell
+cd C:\apps\danial-hse-portal-src
+powershell -ExecutionPolicy Bypass -File .\scripts\install-auto-update-task.ps1 -DeployPath "C:\inetpub\wwwroot\danial-hse-portal" -IntervalMinutes 10
+```
+
+از این لحظه هر بار تغییری را اینجا انجام دهید و به **GitHub Push** کنید:
+1. سرور حداکثر ظرف ۱۰ دقیقه تغییر جدید را تشخیص می‌دهد.
+2. فقط در صورت تغییر پکیج‌ها `npm ci` را اجرا می‌کند و سپس `npm run build` می‌گیرد.
+3. **اگر بیلد به هر دلیلی خطا بدهد، سایت فعلی IIS دست‌نخورده باقی می‌ماند.**
+4. در صورت موفقیت بیلد، از نسخه قبلی در `C:\inetpub\backups\danial-hse-portal\` بکاپ گرفته و نسخه جدید منتشر می‌شود.
+5. گزارش کامل هر اجرا در `logs\update.log` ثبت می‌شود.
+
+### روش ب: آپدیت دستی با یک کلیک
+
+روی فایل `C:\apps\danial-hse-portal-src\scripts\update-now.bat` راست‌کلیک کرده و **Send to > Desktop (create shortcut)** بزنید. هر وقت به GitHub پوش کردید، کافی است روی این میانبر دوبار کلیک کنید.
+
+### بازگشت فوری به نسخه قبلی (Rollback)
+
+اگر پس از یک آپدیت خواستید بلافاصله به نسخه قبلی برگردید:
+
+```powershell
+cd C:\apps\danial-hse-portal-src
+powershell -ExecutionPolicy Bypass -File .\scripts\update-windows.ps1 -DeployPath "C:\inetpub\wwwroot\danial-hse-portal" -Rollback
+```
+
+### فعال‌شدن فوری ویژگی‌های جدید بدون از دست رفتن تنظیمات کاربران
+
+- **جلوگیری از کش قدیمی:** فایل `public/web.config` هدر `no-cache, no-store, must-revalidate` را برای `index.html` و `version.json` اعمال می‌کند.
+- **اعلان نسخه جدید در تب‌های باز:** اگر کاربری از قبل پورتال را باز نگه داشته باشد، به‌محض انتشار نسخه جدید یک نوار بالای صفحه با دکمه **«بارگذاری نسخه جدید»** ظاهر می‌شود.
+- **ادغام هوشمند تنظیمات (`localStorage`):** هنگام اضافه شدن نرم‌افزار جدید یا قابلیت‌های جدید در آپدیت‌های بعدی، لینک‌ها و شاخص‌های سفارشی کاربر حفظ شده و در عین حال همه ویژگی‌ها و سامانه‌های جدید به‌صورت خودکار نمایش داده می‌شوند.
+

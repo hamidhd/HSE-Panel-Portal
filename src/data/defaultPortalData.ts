@@ -345,6 +345,10 @@ export const WINDOWS_SERVER_WEB_CONFIG = `<?xml version="1.0" encoding="UTF-8"?>
       <mimeMap fileExtension=".woff2" mimeType="font/woff2" />
       <remove fileExtension=".json" />
       <mimeMap fileExtension=".json" mimeType="application/json" />
+      <remove fileExtension=".jpg" />
+      <mimeMap fileExtension=".jpg" mimeType="image/jpeg" />
+      <remove fileExtension=".svg" />
+      <mimeMap fileExtension=".svg" mimeType="image/svg+xml" />
     </staticContent>
     <rewrite>
       <rules>
@@ -359,4 +363,39 @@ export const WINDOWS_SERVER_WEB_CONFIG = `<?xml version="1.0" encoding="UTF-8"?>
       </rules>
     </rewrite>
   </system.webServer>
+  <location path="index.html">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="DisableCache" />
+      </staticContent>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache, no-store, must-revalidate" />
+          <add name="Pragma" value="no-cache" />
+          <add name="Expires" value="0" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="version.json">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="DisableCache" />
+      </staticContent>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache, no-store, must-revalidate" />
+          <add name="Pragma" value="no-cache" />
+          <add name="Expires" value="0" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="assets">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" />
+      </staticContent>
+    </system.webServer>
+  </location>
 </configuration>`;

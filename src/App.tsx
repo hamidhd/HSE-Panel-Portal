@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Menu, SlidersHorizontal } from 'lucide-react';
+import { Menu, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AppsCatalogView } from './components/AppsCatalogView';
 import { IntegratedViewer } from './components/IntegratedViewer';
@@ -9,6 +9,7 @@ import { SettingsDeployView } from './components/SettingsDeployView';
 import { Sidebar } from './components/Sidebar';
 import { DEFAULT_PORTAL_CONFIG, STORAGE_KEY } from './data/defaultPortalData';
 import { HeadlineKpis, PortalConfigState, PortalView } from './types/portal';
+import { mergePortalConfig } from './utils/configMerge';
 
 const VIEW_LABELS: Record<PortalView, string> = {
   overview: 'داشبورد مرکزی',
@@ -18,20 +19,17 @@ const VIEW_LABELS: Record<PortalView, string> = {
   settings: 'تنظیمات و استقرار سرور',
 };
 
+const CURRENT_BUILD_VERSION =
+  typeof __PORTAL_BUILD_VERSION__ !== 'undefined'
+    ? __PORTAL_BUILD_VERSION__
+    : 'dev';
+
 function loadInitialConfig(): PortalConfigState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PORTAL_CONFIG;
     const parsed = JSON.parse(raw) as Partial<PortalConfigState>;
-    if (!parsed.apps || !Array.isArray(parsed.apps) || !parsed.kpis) {
-      return DEFAULT_PORTAL_CONFIG;
-    }
-    return {
-      ...DEFAULT_PORTAL_CONFIG,
-      ...parsed,
-      kpis: { ...DEFAULT_PORTAL_CONFIG.kpis, ...parsed.kpis },
-      apps: parsed.apps,
-    };
+    return mergePortalConfig(parsed);
   } catch {
     return DEFAULT_PORTAL_CONFIG;
   }
@@ -43,6 +41,9 @@ export default function App() {
   const [selectedViewerAppId, setSelectedViewerAppId] = useState<string>('safe');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
+  const [updateAvailableVersion, setUpdateAvailableVersion] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     try {
@@ -51,6 +52,43 @@ export default function App() {
       // Ignore storage quota errors in restricted browsing modes
     }
   }, [config]);
+
+  // Periodically check /version.json in production so open tabs detect newly deployed GitHub updates.
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    let cancelled = false;
+
+    const checkVersion = async () => {
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { version?: string };
+        if (
+          !cancelled &&
+          data.version &&
+          data.version !== CURRENT_BUILD_VERSION
+        ) {
+          setUpdateAvailableVersion(data.version);
+        }
+      } catch {
+        // Silently ignore transient network hiccups
+      }
+    };
+
+    const timer = window.setInterval(checkVersion, 120_000);
+    const onFocus = () => {
+      void checkVersion();
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
 
   const handleOpenAppInViewer = (appId: string) => {
     setSelectedViewerAppId(appId);
@@ -101,6 +139,26 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
+        {/* Update Available Banner (only visible after a real new deployment on IIS) */}
+        {updateAvailableVersion && (
+          <div
+            role="status"
+            className="bg-cyan-900 text-white px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <span>
+              نسخه جدید پورتال روی سرور منتشر شده است. برای فعال شدن ویژگی‌های جدید، صفحه را تازه‌سازی کنید.
+            </span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-white text-cyan-950 px-3 py-1.5 font-medium hover:bg-cyan-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              بارگذاری نسخه جدید
+            </button>
+          </div>
+        )}
+
         {/* Clean Top Header Bar */}
         <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
