@@ -7,8 +7,9 @@ import {
   Settings2,
   X,
 } from 'lucide-react';
+import { COMPANY_LOGO_IMAGE } from '../data/defaultPortalData';
 import { PortalAppItem, PortalView } from '../types/portal';
-import { AppIcon, DanialSteelMark } from './AppIcon';
+import { AppIcon } from './AppIcon';
 
 interface SidebarProps {
   activeView: PortalView;
@@ -49,27 +50,28 @@ export function Sidebar({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#0F172A] text-slate-100">
       {/* Brand Block */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800/80">
+      <div className="flex items-start justify-between gap-2 px-4 py-4 border-b border-slate-800/80">
         <button
           type="button"
           onClick={() => handleNav('overview')}
-          className="flex items-center gap-3 text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-md"
+          className="flex-1 min-w-0 flex flex-col items-center text-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-lg cursor-pointer"
         >
-          <DanialSteelMark className="h-9 w-9 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-[15px] font-bold tracking-tight text-white whitespace-nowrap">
-              دانیال استیل
-            </div>
-            <div className="text-[11px] text-slate-400 whitespace-nowrap">
-              پورتال واحد ایمنی و بهداشت
-            </div>
+          <div className="w-full rounded-lg overflow-hidden bg-[#18172B] px-3 py-2 ring-1 ring-white/10">
+            <img
+              src={COMPANY_LOGO_IMAGE}
+              alt="لوگوی شرکت دانیال استیل"
+              className="mx-auto h-16 w-auto object-contain"
+            />
+          </div>
+          <div className="text-[11px] font-medium text-slate-300 whitespace-nowrap">
+            پورتال واحد ایمنی و بهداشت
           </div>
         </button>
         <button
           type="button"
           onClick={onCloseMobile}
           aria-label="بستن منو"
-          className="lg:hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+          className="lg:hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors shrink-0"
         >
           <X className="h-5 w-5" />
         </button>

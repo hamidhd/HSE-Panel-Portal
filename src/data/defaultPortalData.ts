@@ -9,7 +9,8 @@ import {
 
 export const STORAGE_KEY = 'danial_steel_hse_portal_v1';
 
-export const HERO_PLANT_IMAGE = '/src/assets/images/danial_steel_hero_1797998532490.jpg';
+export const COMPANY_LOGO_IMAGE = '/assets/aistudio/logo._26404712.png';
+export const HERO_PLANT_IMAGE = '/assets/aistudio/IMG_20241225_122752_5c4d7640.jpg';
 export const SAFETY_CORRIDOR_IMAGE = '/src/assets/images/hse_safety_plant_1797998532383.jpg';
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {

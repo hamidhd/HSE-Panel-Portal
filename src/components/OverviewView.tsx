@@ -79,15 +79,18 @@ export function OverviewView({
   return (
     <div className="space-y-6">
       {/* Architectural Hero Banner */}
-      <section className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 min-h-[220px] flex items-end">
+      <section className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 min-h-[260px] sm:min-h-[290px] flex items-end">
         <img
           src={HERO_PLANT_IMAGE}
-          alt="سالن تولید ورق گالوانیزه و رنگی شرکت دانیال استیل"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          alt="نمای کارخانه شرکت گروه صنعتی دانیال استیل"
+          className="absolute inset-0 h-full w-full object-cover object-[center_32%]"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-l from-slate-950/92 via-slate-950/70 to-slate-950/30"
+          className="absolute inset-0 bg-gradient-to-l from-slate-950/92 via-slate-950/60 to-slate-950/15"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent"
           aria-hidden="true"
         />
         <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
