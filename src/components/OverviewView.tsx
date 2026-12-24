@@ -4,8 +4,9 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Link2,
   MonitorPlay,
-  SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Bar,
@@ -20,12 +21,15 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  CHART_FALLBACK_COLORS,
   HERO_PLANT_IMAGE,
-  MONTHLY_SAFETY_TREND,
-  PERMIT_TYPE_DISTRIBUTION,
-  ZONE_SAFETY_DATA,
 } from '../data/defaultPortalData';
-import { PortalAppItem, PortalConfigState, PortalView } from '../types/portal';
+import {
+  AppLiveMetrics,
+  PortalAppItem,
+  PortalConfigState,
+  PortalView,
+} from '../types/portal';
 import {
   copyToClipboard,
   formatNumberFa,
@@ -33,21 +37,31 @@ import {
   getStatusToneClasses,
   toPersianDigits,
 } from '../utils/format';
+import { hasConfiguredEndpoints } from '../utils/liveStats';
 import { AppIcon } from './AppIcon';
+import { DataEmptyState } from './DataEmptyState';
 import { Sparkline } from './Sparkline';
 
 interface OverviewViewProps {
   config: PortalConfigState;
+  syncing: boolean;
+  onSyncNow: () => void;
   onNavigate: (view: PortalView) => void;
   onOpenAppInViewer: (appId: string) => void;
-  onOpenQuickEdit: () => void;
+}
+
+function formatMetricValue(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number') return formatNumberFa(value);
+  return value;
 }
 
 export function OverviewView({
   config,
+  syncing,
+  onSyncNow,
   onNavigate,
   onOpenAppInViewer,
-  onOpenQuickEdit,
 }: OverviewViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -59,7 +73,6 @@ export function OverviewView({
     }
   };
 
-  // Order apps cleanly: 3 primary operational modules (row 1) + 4 specialized modules (row 2)
   const orderedIds = ['safe', 'ptw', 'accident', 'fire', 'eform', 'medsanj', 'sycho'];
   const orderedApps = orderedIds
     .map((id) => config.apps.find((a) => a.id === id))
@@ -68,13 +81,26 @@ export function OverviewView({
   const primaryRowApps = orderedApps.slice(0, 3);
   const secondaryRowApps = [...orderedApps.slice(3), ...extraApps];
 
-  const { kpis } = config;
+  const { stats } = config;
+  const { kpis } = stats;
+  const endpointsConfigured = hasConfiguredEndpoints(config);
 
-  const fireChartData = ZONE_SAFETY_DATA.map((zone) => ({
-    name: zone.name.replace(' و بارگیری', '').replace(' و پست برق', ''),
-    آماده‌به‌کار: zone.fireReady,
-    نیازمند_سرویس: zone.fireDueSoon + zone.fireExpired,
-  }));
+  const fireChartData = stats.zoneSafety
+    .filter((z) => z.fireReady !== null && z.fireReady !== undefined)
+    .map((zone) => ({
+      name: zone.name,
+      آماده‌به‌کار: zone.fireReady ?? 0,
+      نیازمند_سرویس: (zone.fireDueSoon ?? 0) + (zone.fireExpired ?? 0),
+    }));
+
+  const audiometryZones = stats.zoneSafety.filter(
+    (z) =>
+      z.audiometryDone !== null &&
+      z.audiometryDone !== undefined &&
+      z.audiometryTotal !== null &&
+      z.audiometryTotal !== undefined &&
+      z.audiometryTotal > 0
+  );
 
   return (
     <div className="space-y-6">
@@ -103,7 +129,7 @@ export function OverviewView({
             </h1>
             <p className="mt-2 text-sm text-slate-200 leading-relaxed max-w-xl">
               دسترسی متمرکز به ۷ سامانه داخلی مجوز کار، اطفاء حریق، گزارش حوادث، مدیریت HSE،
-              معاینات شغلی، مِدسِنج و روان‌سنج صنعتی همراه با نمای تحلیلی خطوط تولید.
+              معاینات شغلی، مِدسِنج و روان‌سنج صنعتی.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -115,19 +141,34 @@ export function OverviewView({
               <MonitorPlay className="h-4 w-4" aria-hidden="true" />
               نمایش یکپارچه سامانه‌ها
             </button>
-            <button
-              type="button"
-              onClick={onOpenQuickEdit}
-              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-medium text-white ring-1 ring-inset ring-white/25 hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              به‌روزرسانی آمار
-            </button>
+            {endpointsConfigured ? (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                disabled={syncing}
+                className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-medium text-white ring-1 ring-inset ring-white/25 hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {syncing ? 'در حال دریافت...' : 'دریافت آخرین آمار'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-medium text-white ring-1 ring-inset ring-white/25 hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Link2 className="h-4 w-4" aria-hidden="true" />
+                اتصال به آمار سامانه‌ها
+              </button>
+            )}
           </div>
         </div>
       </section>
 
-      {/* 4-Column Full-Width KPI Strip */}
+      {/* 4-Column Full-Width KPI Strip (strictly real data or honest empty state) */}
       <section
         aria-label="شاخص‌های کلیدی ایمنی و بهداشت"
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
@@ -138,12 +179,16 @@ export function OverviewView({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {formatNumberFa(kpis.safeManDays)}
+              {kpis.safeManDays !== null ? formatNumberFa(kpis.safeManDays) : '—'}
             </span>
-            <span className="text-xs text-slate-500">روز</span>
+            {kpis.safeManDays !== null && (
+              <span className="text-xs text-slate-500">روز</span>
+            )}
           </div>
-          <div className="mt-2 text-xs text-emerald-700 font-medium">
-            {formatNumberFa(kpis.openAccidents)} پرونده باز در فرم F-HS-07-00
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
+            {kpis.openAccidents !== null
+              ? `${formatNumberFa(kpis.openAccidents)} پرونده باز در فرم F-HS-07-00`
+              : 'در انتظار داده سامانه حوادث (F-HS-07-00)'}
           </div>
         </div>
 
@@ -153,14 +198,20 @@ export function OverviewView({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {formatPercentFa(kpis.fireReadyPercent)}
+              {kpis.fireReadyPercent !== null
+                ? formatPercentFa(kpis.fireReadyPercent)
+                : '—'}
             </span>
-            <span className="text-xs text-slate-500 tabular-nums">
-              از {formatNumberFa(kpis.fireTotalUnits)} دستگاه
-            </span>
+            {kpis.fireTotalUnits !== null && (
+              <span className="text-xs text-slate-500 tabular-nums">
+                از {formatNumberFa(kpis.fireTotalUnits)} دستگاه
+              </span>
+            )}
           </div>
-          <div className="mt-2 text-xs text-amber-700 font-medium">
-            {formatNumberFa(kpis.fireAttentionUnits)} دستگاه نیازمند شارژ یا بازرسی
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
+            {kpis.fireAttentionUnits !== null
+              ? `${formatNumberFa(kpis.fireAttentionUnits)} دستگاه نیازمند شارژ یا بازرسی`
+              : 'در انتظار داده سامانه اطفاء حریق (/fire/)'}
           </div>
         </div>
 
@@ -170,12 +221,18 @@ export function OverviewView({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {formatPercentFa(kpis.examsCoveragePercent)}
+              {kpis.examsCoveragePercent !== null
+                ? formatPercentFa(kpis.examsCoveragePercent)
+                : '—'}
             </span>
-            <span className="text-xs text-slate-500">برنامه ادواری</span>
+            {kpis.examsCoveragePercent !== null && (
+              <span className="text-xs text-slate-500">برنامه ادواری</span>
+            )}
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
-            {formatNumberFa(kpis.medSanjEvaluationsMonth)} ارزیابی بالینی مِدسِنج در ماه
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
+            {kpis.medSanjEvaluationsMonth !== null
+              ? `${formatNumberFa(kpis.medSanjEvaluationsMonth)} ارزیابی بالینی مِدسِنج`
+              : 'در انتظار داده سامانه‌های /eform/ و /medsanj/'}
           </div>
         </div>
 
@@ -185,12 +242,16 @@ export function OverviewView({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {formatNumberFa(kpis.activePermits)}
+              {kpis.activePermits !== null ? formatNumberFa(kpis.activePermits) : '—'}
             </span>
-            <span className="text-xs text-slate-500">مجوز جاری</span>
+            {kpis.activePermits !== null && (
+              <span className="text-xs text-slate-500">مجوز جاری</span>
+            )}
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
-            {formatNumberFa(kpis.psychAssessmentsMonth)} آزمون روان‌سنج صنعتی در ماه
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
+            {kpis.psychAssessmentsMonth !== null
+              ? `${formatNumberFa(kpis.psychAssessmentsMonth)} آزمون روان‌سنج صنعتی`
+              : 'در انتظار داده سامانه‌های /ptw/ و /sycho/'}
           </div>
         </div>
       </section>
@@ -203,7 +264,9 @@ export function OverviewView({
               درگاه ۷ سامانه داخلی واحد HSE
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              دوره گزارش: {kpis.lastUpdatedLabel} · کلیک روی هر سامانه برای ورود مستقیم یا نمایش داخل پورتال
+              {stats.syncedAt
+                ? `آخرین دریافت آمار واقعی: ${stats.syncedAt}${stats.sourceLabel ? ` · ${stats.sourceLabel}` : ''}`
+                : 'آمار هر سامانه پس از اتصال به API یا بارگذاری خروجی واقعی نمایش داده می‌شود'}
             </p>
           </div>
           <button
@@ -221,6 +284,7 @@ export function OverviewView({
             <div key={app.id} className="xl:col-span-4 flex">
               <AppLaunchCard
                 app={app}
+                metrics={stats.appMetrics[app.id]}
                 copied={copiedId === app.id}
                 onCopy={() => handleCopy(app)}
                 onOpenInViewer={() => onOpenAppInViewer(app.id)}
@@ -231,6 +295,7 @@ export function OverviewView({
             <div key={app.id} className="xl:col-span-3 flex">
               <AppLaunchCard
                 app={app}
+                metrics={stats.appMetrics[app.id]}
                 compact
                 copied={copiedId === app.id}
                 onCopy={() => handleCopy(app)}
@@ -247,99 +312,110 @@ export function OverviewView({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                روند ۶ ماهه گزارش‌های حوادث، شبه‌حوادث و مجوز کار
+                روند گزارش‌های حوادث، شبه‌حوادث و مجوز کار
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                داده‌های تجمیعی سامانه‌های F-HS-07-00 و PTW
+                داده‌های واقعی تجمیعی سامانه‌های F-HS-07-00 و PTW
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-cyan-700" aria-hidden="true" />
-                شبه‌حادثه
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-600" aria-hidden="true" />
-                حادثه
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3.5 bg-slate-800" aria-hidden="true" />
-                مجوز کار
-              </span>
+            {stats.monthlyTrend.length > 0 && (
+              <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-cyan-700" aria-hidden="true" />
+                  شبه‌حادثه
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-600" aria-hidden="true" />
+                  حادثه
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 bg-slate-800" aria-hidden="true" />
+                  مجوز کار
+                </span>
+              </div>
+            )}
+          </div>
+
+          {stats.monthlyTrend.length > 0 ? (
+            <div className="h-[270px] w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={stats.monthlyTrend}
+                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fill: '#475569', fontSize: 12 }}
+                    axisLine={{ stroke: '#CBD5E1' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    yAxisId="left"
+                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => toPersianDigits(v)}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => toPersianDigits(v)}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #E2E8F0',
+                      fontSize: '12px',
+                      direction: 'rtl',
+                      textAlign: 'right',
+                    }}
+                    formatter={(value: unknown, name: unknown) => {
+                      const label =
+                        name === 'nearMisses'
+                          ? 'شبه‌حادثه'
+                          : name === 'accidents'
+                          ? 'حادثه ثبت‌شده'
+                          : 'مجوز کار صادرشده';
+                      return [formatNumberFa(Number(value)), label];
+                    }}
+                  />
+                  <Bar
+                    yAxisId="left"
+                    dataKey="nearMisses"
+                    fill="#0E7490"
+                    radius={[4, 4, 0, 0]}
+                    barSize={22}
+                  />
+                  <Bar
+                    yAxisId="left"
+                    dataKey="accidents"
+                    fill="#D97706"
+                    radius={[4, 4, 0, 0]}
+                    barSize={12}
+                  />
+                  <Line
+                    yAxisId="right"
+                    type="monotone"
+                    dataKey="permits"
+                    stroke="#0F172A"
+                    strokeWidth={2.2}
+                    dot={{ r: 3.5, fill: '#0F172A' }}
+                    activeDot={{ r: 5 }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
             </div>
-          </div>
-          <div className="h-[270px] w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart
-                data={MONTHLY_SAFETY_TREND}
-                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fill: '#475569', fontSize: 12 }}
-                  axisLine={{ stroke: '#CBD5E1' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  yAxisId="left"
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => toPersianDigits(v)}
-                />
-                <YAxis
-                  yAxisId="right"
-                  orientation="right"
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => toPersianDigits(v)}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E2E8F0',
-                    fontSize: '12px',
-                    direction: 'rtl',
-                    textAlign: 'right',
-                  }}
-                  formatter={(value: unknown, name: unknown) => {
-                    const label =
-                      name === 'nearMisses'
-                        ? 'شبه‌حادثه'
-                        : name === 'accidents'
-                        ? 'حادثه ثبت‌شده'
-                        : 'مجوز کار صادرشده';
-                    return [formatNumberFa(Number(value)), label];
-                  }}
-                />
-                <Bar
-                  yAxisId="left"
-                  dataKey="nearMisses"
-                  fill="#0E7490"
-                  radius={[4, 4, 0, 0]}
-                  barSize={22}
-                />
-                <Bar
-                  yAxisId="left"
-                  dataKey="accidents"
-                  fill="#D97706"
-                  radius={[4, 4, 0, 0]}
-                  barSize={12}
-                />
-                <Line
-                  yAxisId="right"
-                  type="monotone"
-                  dataKey="permits"
-                  stroke="#0F172A"
-                  strokeWidth={2.2}
-                  dot={{ r: 3.5, fill: '#0F172A' }}
-                  activeDot={{ r: 5 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
+          ) : (
+            <DataEmptyState
+              title="داده آماری روند ماهانه ثبت نشده است"
+              description="برای رسم این نمودار، آدرس API تجمیعی یا فایل JSON خروجی واقعی سامانه‌های /accident/ و /ptw/ را در بخش تنظیمات متصل کنید."
+              onAction={() => onNavigate('settings')}
+            />
+          )}
         </div>
 
         <div className="xl:col-span-5 rounded-xl bg-white border border-slate-200 p-5">
@@ -348,58 +424,60 @@ export function OverviewView({
               وضعیت کپسول‌های اطفاء حریق بر اساس سالن
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              تفکیک دستگاه‌های آماده‌به‌کار و نیازمند سرویس/شارژ
+              مبتنی بر داده‌های واقعی سامانه /fire/
             </p>
           </div>
-          <div className="h-[270px] w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={fireChartData}
-                margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: '#475569', fontSize: 11 }}
-                  axisLine={{ stroke: '#CBD5E1' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => toPersianDigits(v)}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E2E8F0',
-                    fontSize: '12px',
-                    direction: 'rtl',
-                    textAlign: 'right',
-                  }}
-                  formatter={(value: unknown, name: unknown) => [
-                    `${formatNumberFa(Number(value))} دستگاه`,
-                    name === 'آماده‌به‌کار' ? 'آماده‌به‌کار' : 'نیازمند شارژ/بازرسی',
-                  ]}
-                />
-                <Bar
-                  dataKey="آماده‌به‌کار"
-                  stackId="a"
-                  fill="#059669"
-                  radius={[0, 0, 0, 0]}
-                  barSize={28}
-                />
-                <Bar
-                  dataKey="نیازمند_سرویس"
-                  stackId="a"
-                  fill="#D97706"
-                  radius={[4, 4, 0, 0]}
-                  barSize={28}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {fireChartData.length > 0 ? (
+            <div className="h-[270px] w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={fireChartData}
+                  margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: '#475569', fontSize: 11 }}
+                    axisLine={{ stroke: '#CBD5E1' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => toPersianDigits(v)}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #E2E8F0',
+                      fontSize: '12px',
+                      direction: 'rtl',
+                      textAlign: 'right',
+                    }}
+                    formatter={(value: unknown, name: unknown) => [
+                      `${formatNumberFa(Number(value))} دستگاه`,
+                      name === 'آماده‌به‌کار' ? 'آماده‌به‌کار' : 'نیازمند شارژ/بازرسی',
+                    ]}
+                  />
+                  <Bar dataKey="آماده‌به‌کار" stackId="a" fill="#059669" barSize={28} />
+                  <Bar
+                    dataKey="نیازمند_سرویس"
+                    stackId="a"
+                    fill="#D97706"
+                    radius={[4, 4, 0, 0]}
+                    barSize={28}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <DataEmptyState
+              title="داده سالن‌های اطفاء حریق دریافت نشده"
+              description="این نمودار فقط بر اساس خروجی واقعی سامانه کپسول‌های اطفاء حریق (/fire/) رسم می‌شود."
+              onAction={() => onNavigate('settings')}
+            />
+          )}
         </div>
       </section>
 
@@ -411,53 +489,72 @@ export function OverviewView({
               تفکیک مجوزهای کار فعال امروز (PTW)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              مجموع {formatNumberFa(PERMIT_TYPE_DISTRIBUTION.reduce((s, r) => s + r.count, 0))} مجوز صادرشده در شیفت جاری
+              {stats.permitTypes.length > 0
+                ? `مجموع ${formatNumberFa(
+                    stats.permitTypes.reduce((s, r) => s + r.count, 0)
+                  )} مجوز ثبت‌شده`
+                : 'مبتنی بر داده‌های واقعی سامانه /ptw/'}
             </p>
           </div>
-          <div className="h-[220px] w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={PERMIT_TYPE_DISTRIBUTION}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 20, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  axisLine={{ stroke: '#CBD5E1' }}
-                  tickLine={false}
-                  tickFormatter={(v) => toPersianDigits(v)}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="type"
-                  width={120}
-                  tick={{ fill: '#334155', fontSize: 11.5 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E2E8F0',
-                    fontSize: '12px',
-                    direction: 'rtl',
-                    textAlign: 'right',
-                  }}
-                  formatter={(value: unknown) => [
-                    `${formatNumberFa(Number(value))} مجوز`,
-                    'تعداد فعال',
-                  ]}
-                />
-                <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={18}>
-                  {PERMIT_TYPE_DISTRIBUTION.map((entry) => (
-                    <Cell key={entry.type} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {stats.permitTypes.length > 0 ? (
+            <div className="h-[220px] w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={stats.permitTypes}
+                  layout="vertical"
+                  margin={{ top: 4, right: 16, left: 20, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    axisLine={{ stroke: '#CBD5E1' }}
+                    tickLine={false}
+                    tickFormatter={(v) => toPersianDigits(v)}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="type"
+                    width={120}
+                    tick={{ fill: '#334155', fontSize: 11.5 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '8px',
+                      border: '1px solid #E2E8F0',
+                      fontSize: '12px',
+                      direction: 'rtl',
+                      textAlign: 'right',
+                    }}
+                    formatter={(value: unknown) => [
+                      `${formatNumberFa(Number(value))} مجوز`,
+                      'تعداد فعال',
+                    ]}
+                  />
+                  <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={18}>
+                    {stats.permitTypes.map((entry, index) => (
+                      <Cell
+                        key={entry.type}
+                        fill={
+                          entry.color ||
+                          CHART_FALLBACK_COLORS[index % CHART_FALLBACK_COLORS.length]
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <DataEmptyState
+              compact
+              title="داده مجوزهای کار متصل نیست"
+              description="پس از اتصال خروجی سامانه /ptw/، تفکیک انواع مجوزهای فعال اینجا نمایش داده می‌شود."
+              onAction={() => onNavigate('settings')}
+            />
+          )}
         </div>
 
         <div className="xl:col-span-7 rounded-xl bg-white border border-slate-200 p-5">
@@ -467,7 +564,7 @@ export function OverviewView({
                 پوشش معاینات شغلی، شنوایی‌سنجی و شاخص روان‌سنج به تفکیک خط
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                ترکیب خروجی سامانه‌های E-Form، مِدسِنج و روان‌سنج صنعتی
+                ترکیب خروجی واقعی سامانه‌های /eform/، /medsanj/ و /sycho/
               </p>
             </div>
             <button
@@ -478,75 +575,78 @@ export function OverviewView({
               تحلیل کامل
             </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500">
-                  <th className="py-2.5 text-right font-medium">خط تولید / بخش</th>
-                  <th className="py-2.5 text-right font-medium">شنوایی‌سنجی و معاینه</th>
-                  <th className="py-2.5 text-left font-medium">درصد پوشش</th>
-                  <th className="py-2.5 text-left font-medium">روان‌سنج</th>
-                  <th className="py-2.5 text-left font-medium">ارزیابی مِدسِنج</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {ZONE_SAFETY_DATA.map((zone) => {
-                  const pct = Math.round(
-                    (zone.audiometryDone / zone.audiometryTotal) * 100
-                  );
-                  return (
-                    <tr key={zone.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 font-medium text-slate-900 whitespace-nowrap">
-                        {zone.name}
-                      </td>
-                      <td className="py-2.5 min-w-[150px]">
-                        <div className="flex items-center gap-2.5">
-                          <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-cyan-700"
-                              style={{ width: `${pct}%` }}
-                            />
+          {audiometryZones.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs text-slate-500">
+                    <th className="py-2.5 text-right font-medium">خط تولید / بخش</th>
+                    <th className="py-2.5 text-right font-medium">شنوایی‌سنجی و معاینه</th>
+                    <th className="py-2.5 text-left font-medium">درصد پوشش</th>
+                    <th className="py-2.5 text-left font-medium">روان‌سنج</th>
+                    <th className="py-2.5 text-left font-medium">ارزیابی مِدسِنج</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {audiometryZones.map((zone) => {
+                    const done = zone.audiometryDone ?? 0;
+                    const total = zone.audiometryTotal ?? 1;
+                    const pct = Math.round((done / total) * 100);
+                    return (
+                      <tr key={zone.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-2.5 font-medium text-slate-900 whitespace-nowrap">
+                          {zone.name}
+                        </td>
+                        <td className="py-2.5 min-w-[150px]">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-cyan-700"
+                                style={{ width: `${Math.min(100, pct)}%` }}
+                              />
+                            </div>
+                            <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                              {formatNumberFa(done)}/{formatNumberFa(total)}
+                            </span>
                           </div>
-                          <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                            {formatNumberFa(zone.audiometryDone)}/{formatNumberFa(zone.audiometryTotal)}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 text-left font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                        {formatPercentFa(pct)}
-                      </td>
-                      <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
-                        {formatNumberFa(zone.psychScore)} از ۱۰۰
-                      </td>
-                      <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
-                        {formatNumberFa(zone.clinicalChecks)} مورد
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="py-2.5 text-left font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                          {formatPercentFa(pct)}
+                        </td>
+                        <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
+                          {zone.psychScore !== null && zone.psychScore !== undefined
+                            ? `${formatNumberFa(zone.psychScore)} از ۱۰۰`
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
+                          {zone.clinicalChecks !== null &&
+                          zone.clinicalChecks !== undefined
+                            ? `${formatNumberFa(zone.clinicalChecks)} مورد`
+                            : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <DataEmptyState
+              compact
+              title="داده معاینات شغلی و بخش‌های تولید بارگذاری نشده"
+              description="هیچ عدد فرضی نمایش داده نمی‌شود. فایل خروجی JSON یا آدرس API واقعی خطوط تولید را متصل کنید."
+              onAction={() => onNavigate('settings')}
+            />
+          )}
         </div>
       </section>
-
-      {/* Transparent local data note */}
-      <div className="text-xs text-slate-500 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <span>{config.dataNote}</span>
-        <button
-          type="button"
-          onClick={() => onNavigate('settings')}
-          className="text-cyan-800 hover:underline whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
-        >
-          راهنمای استقرار روی Windows Server
-        </button>
-      </div>
     </div>
   );
 }
 
 interface AppLaunchCardProps {
   app: PortalAppItem;
+  metrics?: AppLiveMetrics;
   compact?: boolean;
   copied: boolean;
   onCopy: () => void;
@@ -555,25 +655,35 @@ interface AppLaunchCardProps {
 
 function AppLaunchCard({
   app,
+  metrics,
   compact = false,
   copied,
   onCopy,
   onOpenInViewer,
 }: AppLaunchCardProps) {
-  const tone = getStatusToneClasses(app.statusTone);
+  const tone = getStatusToneClasses(metrics?.statusTone ?? 'neutral');
+  const sparkData = metrics?.sparkline ?? [];
   const sparkColor =
-    app.statusTone === 'alert'
+    metrics?.statusTone === 'alert'
       ? '#DC2626'
-      : app.statusTone === 'warning'
+      : metrics?.statusTone === 'warning'
       ? '#D97706'
-      : app.statusTone === 'safe'
+      : metrics?.statusTone === 'safe'
       ? '#059669'
       : '#0E7490';
+
+  const hasPrimary =
+    metrics?.primaryMetricValue !== null &&
+    metrics?.primaryMetricValue !== undefined &&
+    metrics?.primaryMetricValue !== '';
+  const hasSecondary =
+    metrics?.secondaryMetricValue !== null &&
+    metrics?.secondaryMetricValue !== undefined &&
+    metrics?.secondaryMetricValue !== '';
 
   return (
     <article className="w-full rounded-xl bg-white border border-slate-200 hover:border-cyan-700/50 transition-colors p-5 flex flex-col justify-between gap-4">
       <div>
-        {/* Top unboxed metadata row */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
@@ -596,10 +706,14 @@ function AppLaunchCard({
               </div>
             </div>
           </div>
-          <Sparkline data={app.sparkline} color={sparkColor} />
+          {sparkData.length > 1 && <Sparkline data={sparkData} color={sparkColor} />}
         </div>
 
-        <h3 className={`mt-3.5 font-bold text-slate-900 leading-snug ${compact ? 'text-[14.5px]' : 'text-[15.5px]'}`}>
+        <h3
+          className={`mt-3.5 font-bold text-slate-900 leading-snug ${
+            compact ? 'text-[14.5px]' : 'text-[15.5px]'
+          }`}
+        >
           {app.title}
         </h3>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed line-clamp-2">
@@ -608,25 +722,29 @@ function AppLaunchCard({
       </div>
 
       <div className="space-y-3">
-        {/* Metric line */}
         <div className="pt-3 border-t border-slate-100 flex items-end justify-between gap-2">
           <div>
             <div className="text-[11px] text-slate-500">{app.primaryMetricLabel}</div>
             <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
-              {app.primaryMetricValue}
+              {hasPrimary ? formatMetricValue(metrics?.primaryMetricValue) : '—'}
             </div>
           </div>
           <div className="text-left">
-            <div className={`text-[11.5px] font-medium ${tone.text}`}>
-              {app.statusLabel}
-            </div>
+            {metrics?.statusLabel ? (
+              <div className={`text-[11.5px] font-medium ${tone.text}`}>
+                {metrics.statusLabel}
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-400">در انتظار داده واقعی</div>
+            )}
             <div className="text-[11px] text-slate-400 tabular-nums">
-              {app.secondaryMetricValue}
+              {hasSecondary
+                ? formatMetricValue(metrics?.secondaryMetricValue)
+                : app.secondaryMetricLabel}
             </div>
           </div>
         </div>
 
-        {/* Actions */}
         <div className="flex items-center gap-2">
           <a
             href={app.url}

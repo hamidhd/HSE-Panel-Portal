@@ -2,20 +2,31 @@ import { useRef, useState, ChangeEvent } from 'react';
 import {
   Check,
   Copy,
+  Database,
   Download,
+  FileJson2,
   GitBranch,
+  RefreshCw,
   RotateCcw,
   Save,
   Server,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
   DEFAULT_PORTAL_CONFIG,
+  EMPTY_PORTAL_STATS,
+  STATS_JSON_TEMPLATE,
   WINDOWS_SERVER_WEB_CONFIG,
 } from '../data/defaultPortalData';
-import { PortalAppItem, PortalConfigState } from '../types/portal';
+import {
+  PortalAppItem,
+  PortalConfigState,
+  SyncAppStatus,
+} from '../types/portal';
 import { mergePortalConfig } from '../utils/configMerge';
 import { copyToClipboard, extractPathFromUrl } from '../utils/format';
+import { sanitizeStatsPayload } from '../utils/liveStats';
 
 const INSTALL_TASK_CMD =
   'powershell -ExecutionPolicy Bypass -File .\\scripts\\install-auto-update-task.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -IntervalMinutes 10';
@@ -24,22 +35,31 @@ const MANUAL_UPDATE_CMD =
 const ROLLBACK_CMD =
   'powershell -ExecutionPolicy Bypass -File .\\scripts\\update-windows.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -Rollback';
 
+const SCHEMA_JSON_STRING = JSON.stringify(STATS_JSON_TEMPLATE, null, 2);
+
 interface SettingsDeployViewProps {
   config: PortalConfigState;
+  syncing: boolean;
+  syncResults: SyncAppStatus[];
+  onSyncNow: (overrideConfig?: PortalConfigState) => void;
   onUpdateConfig: (next: PortalConfigState) => void;
   onResetConfig: () => void;
 }
 
 export function SettingsDeployView({
   config,
+  syncing,
+  syncResults,
+  onSyncNow,
   onUpdateConfig,
   onResetConfig,
 }: SettingsDeployViewProps) {
   const [draft, setDraft] = useState<PortalConfigState>(config);
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [importMessage, setImportMessage] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const configFileInputRef = useRef<HTMLInputElement | null>(null);
+  const statsFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const buildCommit =
     typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
@@ -67,17 +87,30 @@ export function SettingsDeployView({
   const handleSave = () => {
     onUpdateConfig(draft);
     setSavedNotice(true);
+    setNotice('تنظیمات آدرس سامانه‌ها و منابع داده ذخیره شد.');
     window.setTimeout(() => setSavedNotice(false), 2200);
+  };
+
+  const handleSaveAndSync = () => {
+    onUpdateConfig(draft);
+    onSyncNow(draft);
+  };
+
+  const handleClearStats = () => {
+    const next = { ...draft, stats: EMPTY_PORTAL_STATS };
+    setDraft(next);
+    onUpdateConfig(next);
+    setNotice('آمار ذخیره‌شده پاک شد و پورتال در وضعیت انتظار داده واقعی قرار گرفت.');
   };
 
   const handleReset = () => {
     onResetConfig();
     setDraft(DEFAULT_PORTAL_CONFIG);
-    setImportMessage('تنظیمات به مقادیر پیش‌فرض بازگردانده شد.');
+    setNotice('همه تنظیمات به مقادیر پیش‌فرض (بدون داده فرضی) بازگردانده شد.');
     setSavedNotice(false);
   };
 
-  const handleExportJson = () => {
+  const handleExportConfigJson = () => {
     const blob = new Blob([JSON.stringify(draft, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
@@ -91,23 +124,66 @@ export function SettingsDeployView({
     URL.revokeObjectURL(url);
   };
 
-  const handleImportJson = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleDownloadStatsTemplate = () => {
+    const blob = new Blob([SCHEMA_JSON_STRING], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hse-stats-template.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportConfigJson = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as PortalConfigState;
-        if (!parsed.apps || !Array.isArray(parsed.apps) || !parsed.kpis) {
-          setImportMessage('ساختار فایل JSON معتبر نیست.');
+        const parsed = JSON.parse(String(reader.result)) as Partial<PortalConfigState>;
+        if (!parsed.apps || !Array.isArray(parsed.apps)) {
+          setNotice('ساختار فایل پشتیبان تنظیمات معتبر نیست.');
           return;
         }
         const merged = mergePortalConfig(parsed);
         setDraft(merged);
         onUpdateConfig(merged);
-        setImportMessage('تنظیمات با موفقیت از فایل بازیابی و با نسخه جدید ادغام شد.');
+        setNotice('تنظیمات با موفقیت از فایل JSON بازیابی و ادغام شد.');
       } catch {
-        setImportMessage('خواندن فایل JSON با خطا مواجه شد.');
+        setNotice('خواندن فایل JSON با خطا مواجه شد.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleImportRealStatsJson = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const syncedAt = new Intl.DateTimeFormat('fa-IR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
+        const nextStats = sanitizeStatsPayload(parsed, EMPTY_PORTAL_STATS);
+        nextStats.sourceLabel = `فایل ${file.name}`;
+        nextStats.syncedAt = syncedAt;
+        const nextConfig = { ...draft, stats: nextStats };
+        setDraft(nextConfig);
+        onUpdateConfig(nextConfig);
+        setNotice(`آمار واقعی از فایل «${file.name}» بارگذاری و در نمودارها اعمال شد.`);
+      } catch {
+        setNotice('خواندن فایل خروجی آمار ناموفق بود. ساختار JSON را بررسی کنید.');
       }
     };
     reader.readAsText(file);
@@ -143,35 +219,35 @@ export function SettingsDeployView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            تنظیمات و استقرار روی ویندوز سرور
+            تنظیمات، اتصال داده واقعی و استقرار سرور
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            ویرایش آدرس ۷ سامانه داخلی، پشتیبان‌گیری تنظیمات و راهنمای میزبانی روی IIS
+            اتصال APIهای واقعی ۷ سامانه داخلی، وارد کردن خروجی JSON، مدیریت آدرس‌ها و استقرار روی IIS
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleExportJson}
+            onClick={handleExportConfigJson}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            خروجی JSON
+            پشتیبان تنظیمات
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => configFileInputRef.current?.click()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            ورودی JSON
+            بازیابی تنظیمات
           </button>
           <input
-            ref={fileInputRef}
+            ref={configFileInputRef}
             type="file"
             accept="application/json"
-            onChange={handleImportJson}
+            onChange={handleImportConfigJson}
             className="hidden"
           />
           <button
@@ -194,11 +270,148 @@ export function SettingsDeployView({
         </div>
       </div>
 
-      {importMessage && (
+      {notice && (
         <div className="rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-xs text-cyan-900">
-          {importMessage}
+          {notice}
         </div>
       )}
+
+      {/* Real Data Integration (API / JSON Import) */}
+      <section className="rounded-xl bg-white border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Database className="h-4.5 w-4.5 text-cyan-800" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900">
+              منبع داده‌های واقعی آمار و نمودارها (بدون داده فیک)
+            </h2>
+          </div>
+          {config.stats.syncedAt && (
+            <span className="text-xs text-slate-500">
+              آخرین بارگذاری: {config.stats.syncedAt}
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-slate-600 leading-relaxed">
+          این پورتال هیچ عدد فرضی یا نمونه نمایش نمی‌دهد. برای فعال شدن نمودارها می‌توانید یک <span className="font-medium text-slate-800">آدرس API تجمیعی JSON</span> از سرور داخلی (یا آدرس API جداگانه برای هر یک از ۷ سامانه در جدول پایین) تعریف کنید و یا فایل JSON خروجی واقعی سامانه‌ها را مستقیماً بارگذاری نمایید.
+        </p>
+
+        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-end">
+          <label className="block flex-1">
+            <span className="text-xs font-medium text-slate-700">
+              آدرس API تجمیعی مرکزی (اختیاری — مثلاً http://10.1.1.17/api/hse-summary.json)
+            </span>
+            <input
+              type="text"
+              dir="ltr"
+              placeholder="http://10.1.1.17/api/hse-summary.json"
+              value={draft.summaryApiUrl}
+              onChange={(e) =>
+                setDraft({ ...draft, summaryApiUrl: e.target.value })
+              }
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleSaveAndSync}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-cyan-800 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {syncing ? 'در حال دریافت...' : 'ذخیره و دریافت آمار'}
+            </button>
+            <button
+              type="button"
+              onClick={() => statsFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <FileJson2 className="h-3.5 w-3.5 text-cyan-800" aria-hidden="true" />
+              بارگذاری فایل JSON آمار
+            </button>
+            <input
+              ref={statsFileInputRef}
+              type="file"
+              accept="application/json"
+              onChange={handleImportRealStatsJson}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleDownloadStatsTemplate}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              قالب خالی JSON
+            </button>
+            <button
+              type="button"
+              onClick={handleClearStats}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors whitespace-nowrap cursor-pointer"
+              title="پاک کردن آمار بارگذاری‌شده"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              پاک‌سازی آمار
+            </button>
+          </div>
+        </div>
+
+        {/* Live sync result list */}
+        {syncResults.length > 0 && (
+          <div className="pt-3 border-t border-slate-100 space-y-1.5">
+            <div className="text-xs font-medium text-slate-700">نتیجه آخرین همگام‌سازی:</div>
+            <ul className="space-y-1 text-xs">
+              {syncResults.map((res, idx) => (
+                <li
+                  key={`${res.target}-${idx}`}
+                  className="flex items-center justify-between gap-3 py-1 border-b border-slate-50 last:border-b-0"
+                >
+                  <span className="font-medium text-slate-800">{res.target}</span>
+                  <span className={res.ok ? 'text-emerald-700' : 'text-amber-700'}>
+                    {res.message} · {res.checkedAt}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Standard JSON Schema Preview */}
+        <div className="rounded-lg bg-slate-950 text-slate-100 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 text-xs">
+            <span className="text-slate-300">
+              ساختار استاندارد JSON خروجی مورد انتظار از API سرور (بدون داده فرضی)
+            </span>
+            <button
+              type="button"
+              onClick={() => handleCopyText('schema', SCHEMA_JSON_STRING)}
+              className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer shrink-0"
+            >
+              {copiedKey === 'schema' ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  کپی شد
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  کپی قالب
+                </>
+              )}
+            </button>
+          </div>
+          <pre
+            className="p-3.5 text-xs font-mono text-slate-200 overflow-x-auto max-h-[260px]"
+            dir="ltr"
+          >
+            {SCHEMA_JSON_STRING}
+          </pre>
+        </div>
+      </section>
 
       {/* Server Base Host */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 space-y-4">
@@ -242,14 +455,14 @@ export function SettingsDeployView({
         </div>
       </section>
 
-      {/* Editable Table of All 7 Applications */}
+      {/* Editable Table of All 7 Applications + Optional per-app API URL */}
       <section className="rounded-xl bg-white border border-slate-200 p-5">
         <div className="mb-4">
           <h2 className="text-base font-bold text-slate-900">
-            مدیریت لینک و عنوان ۷ نرم‌افزار
+            مدیریت لینک و API اختصاصی ۷ نرم‌افزار
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            در صورت تغییر مسیر یا نام هر نرم‌افزار روی ویندوز سرور، آن را در جدول زیر ویرایش و ذخیره کنید.
+            در صورت وجود API جداگانه برای هر سامانه (خروجی JSON)، آدرس آن را در ستون سوم وارد کنید.
           </p>
         </div>
 
@@ -273,7 +486,7 @@ export function SettingsDeployView({
 
               <label className="lg:col-span-4 block">
                 <span className="text-[11px] text-slate-500">
-                  آدرس کامل در شبکه داخلی
+                  آدرس کامل سامانه در شبکه داخلی
                 </span>
                 <input
                   type="text"
@@ -286,31 +499,19 @@ export function SettingsDeployView({
                 />
               </label>
 
-              <label className="lg:col-span-2 block">
-                <span className="text-[11px] text-slate-500">مقدار شاخص اصلی</span>
+              <label className="lg:col-span-4 block">
+                <span className="text-[11px] text-slate-500">
+                  آدرس API آمار JSON (اختیاری)
+                </span>
                 <input
                   type="text"
-                  value={app.primaryMetricValue}
+                  dir="ltr"
+                  placeholder={`${app.url.replace(/\/+$/, '')}/api/stats`}
+                  value={app.statsEndpoint ?? ''}
                   onChange={(e) =>
-                    handleAppChange(
-                      app.id,
-                      'primaryMetricValue',
-                      e.target.value
-                    )
+                    handleAppChange(app.id, 'statsEndpoint', e.target.value)
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
-                />
-              </label>
-
-              <label className="lg:col-span-2 block">
-                <span className="text-[11px] text-slate-500">وضعیت</span>
-                <input
-                  type="text"
-                  value={app.statusLabel}
-                  onChange={(e) =>
-                    handleAppChange(app.id, 'statusLabel', e.target.value)
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono placeholder:text-slate-300 focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
                 />
               </label>
             </div>
@@ -333,7 +534,7 @@ export function SettingsDeployView({
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          چون سرور به اینترنت دسترسی دارد ولی از بیرون قابل دسترس نیست، اسکریپت‌های داخل پوشه <span className="font-mono text-slate-800" dir="ltr">scripts/</span> به‌صورت دوره‌ای یا با یک کلیک تغییرات جدید را از GitHub دریافت کرده، فقط در صورت تغییر وابستگی‌ها نصب می‌کنند، بیلد می‌گیرند، از نسخه قبلی بکاپ می‌گیرند و نسخه جدید را بدون نیاز به <span className="font-mono" dir="ltr">Ctrl+F5</span> منتشر می‌کنند.
+          چون سرور به اینترنت دسترسی دارد ولی از بیرون قابل دسترس نیست، اسکریپت‌های داخل پوشه <span className="font-mono text-slate-800" dir="ltr">scripts/</span> به‌صورت دوره‌ای یا با یک کلیک تغییرات جدید را از GitHub دریافت کرده، بیلد می‌گیرند، از نسخه قبلی بکاپ می‌گیرند و نسخه جدید را بدون نیاز به <span className="font-mono" dir="ltr">Ctrl+F5</span> منتشر می‌کنند.
         </p>
 
         <div className="space-y-3">
@@ -443,9 +644,6 @@ export function SettingsDeployView({
           </li>
           <li>
             برای نمایش بدون مشکل هر ۷ سامانه در بخش «نمایش یکپارچه»، بررسی کنید که هدر <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">X-Frame-Options</span> در برنامه‌های داخلی روی <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">SAMEORIGIN</span> تنظیم باشد.
-          </li>
-          <li>
-            چون سرور به اینترنت دسترسی دارد فونت فارسی بارگذاری می‌شود؛ اگر رایانه کاربران دسترسی محدود به اینترنت دارد، فونت <span className="font-medium">Vazirmatn</span> را به صورت محلی در پوشه <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded" dir="ltr">public/fonts</span> قرار دهید.
           </li>
         </ol>
 

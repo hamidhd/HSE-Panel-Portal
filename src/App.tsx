@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Menu, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AppsCatalogView } from './components/AppsCatalogView';
@@ -8,15 +8,21 @@ import { QuickEditModal } from './components/QuickEditModal';
 import { SettingsDeployView } from './components/SettingsDeployView';
 import { Sidebar } from './components/Sidebar';
 import { DEFAULT_PORTAL_CONFIG, STORAGE_KEY } from './data/defaultPortalData';
-import { HeadlineKpis, PortalConfigState, PortalView } from './types/portal';
+import {
+  HeadlineKpis,
+  PortalConfigState,
+  PortalView,
+  SyncAppStatus,
+} from './types/portal';
 import { mergePortalConfig } from './utils/configMerge';
+import { hasConfiguredEndpoints, syncLiveStats } from './utils/liveStats';
 
 const VIEW_LABELS: Record<PortalView, string> = {
   overview: 'داشبورد مرکزی',
   apps: 'سامانه‌ها و دسترسی سریع',
   analytics: 'تحلیل و نمودارها',
   viewer: 'نمایش یکپارچه سامانه',
-  settings: 'تنظیمات و استقرار سرور',
+  settings: 'تنظیمات و اتصال داده',
 };
 
 const CURRENT_BUILD_VERSION =
@@ -41,6 +47,8 @@ export default function App() {
   const [selectedViewerAppId, setSelectedViewerAppId] = useState<string>('safe');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResults, setSyncResults] = useState<SyncAppStatus[]>([]);
   const [updateAvailableVersion, setUpdateAvailableVersion] = useState<
     string | null
   >(null);
@@ -52,6 +60,35 @@ export default function App() {
       // Ignore storage quota errors in restricted browsing modes
     }
   }, [config]);
+
+  const handleSyncNow = useCallback(
+    async (overrideConfig?: PortalConfigState) => {
+      const targetConfig = overrideConfig ?? config;
+      if (!hasConfiguredEndpoints(targetConfig)) {
+        setSyncResults([
+          {
+            target: 'همگام‌سازی',
+            ok: false,
+            message: 'ابتدا آدرس API تجمیعی یا API اختصاصی سامانه‌ها را وارد کنید.',
+            checkedAt: new Intl.DateTimeFormat('fa-IR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }).format(new Date()),
+          },
+        ]);
+        return;
+      }
+      setSyncing(true);
+      try {
+        const { nextStats, results } = await syncLiveStats(targetConfig);
+        setSyncResults(results);
+        setConfig((prev) => ({ ...prev, stats: nextStats }));
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [config]
+  );
 
   // Periodically check /version.json in production so open tabs detect newly deployed GitHub updates.
   useEffect(() => {
@@ -111,14 +148,27 @@ export default function App() {
   };
 
   const handleSaveKpis = (nextKpis: HeadlineKpis) => {
+    const syncedAt = new Intl.DateTimeFormat('fa-IR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
     setConfig((prev) => ({
       ...prev,
-      kpis: nextKpis,
+      stats: {
+        ...prev.stats,
+        sourceLabel: 'ثبت دستی گزارش رسمی',
+        syncedAt,
+        kpis: nextKpis,
+      },
     }));
   };
 
   const handleResetConfig = () => {
     setConfig(DEFAULT_PORTAL_CONFIG);
+    setSyncResults([]);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -189,7 +239,7 @@ export default function App() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            ویرایش آمار
+            ثبت آمار واقعی
           </button>
         </header>
 
@@ -198,19 +248,23 @@ export default function App() {
           {activeView === 'overview' && (
             <OverviewView
               config={config}
+              syncing={syncing}
+              onSyncNow={() => void handleSyncNow()}
               onNavigate={handleNavigate}
               onOpenAppInViewer={handleOpenAppInViewer}
-              onOpenQuickEdit={() => setQuickEditOpen(true)}
             />
           )}
           {activeView === 'apps' && (
             <AppsCatalogView
               apps={config.apps}
+              appMetrics={config.stats.appMetrics}
               onTogglePin={handleTogglePin}
               onOpenAppInViewer={handleOpenAppInViewer}
             />
           )}
-          {activeView === 'analytics' && <AnalyticsView />}
+          {activeView === 'analytics' && (
+            <AnalyticsView config={config} onNavigate={handleNavigate} />
+          )}
           {activeView === 'viewer' && (
             <IntegratedViewer
               apps={config.apps}
@@ -221,6 +275,9 @@ export default function App() {
           {activeView === 'settings' && (
             <SettingsDeployView
               config={config}
+              syncing={syncing}
+              syncResults={syncResults}
+              onSyncNow={(next) => void handleSyncNow(next)}
               onUpdateConfig={setConfig}
               onResetConfig={handleResetConfig}
             />
@@ -243,7 +300,7 @@ export default function App() {
       <QuickEditModal
         key={quickEditOpen ? 'open' : 'closed'}
         open={quickEditOpen}
-        kpis={config.kpis}
+        kpis={config.stats.kpis}
         onClose={() => setQuickEditOpen(false)}
         onSave={handleSaveKpis}
       />

@@ -9,19 +9,63 @@ interface QuickEditModalProps {
   onSave: (next: HeadlineKpis) => void;
 }
 
+function parseOptionalNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : null;
+}
+
 export function QuickEditModal({
   open,
   kpis,
   onClose,
   onSave,
 }: QuickEditModalProps) {
-  const [form, setForm] = useState<HeadlineKpis>(kpis);
+  const [safeManDays, setSafeManDays] = useState(
+    kpis.safeManDays !== null ? String(kpis.safeManDays) : ''
+  );
+  const [activePermits, setActivePermits] = useState(
+    kpis.activePermits !== null ? String(kpis.activePermits) : ''
+  );
+  const [fireReadyPercent, setFireReadyPercent] = useState(
+    kpis.fireReadyPercent !== null ? String(kpis.fireReadyPercent) : ''
+  );
+  const [fireTotalUnits, setFireTotalUnits] = useState(
+    kpis.fireTotalUnits !== null ? String(kpis.fireTotalUnits) : ''
+  );
+  const [fireAttentionUnits, setFireAttentionUnits] = useState(
+    kpis.fireAttentionUnits !== null ? String(kpis.fireAttentionUnits) : ''
+  );
+  const [examsCoveragePercent, setExamsCoveragePercent] = useState(
+    kpis.examsCoveragePercent !== null ? String(kpis.examsCoveragePercent) : ''
+  );
+  const [openAccidents, setOpenAccidents] = useState(
+    kpis.openAccidents !== null ? String(kpis.openAccidents) : ''
+  );
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState(
+    kpis.lastUpdatedLabel ?? ''
+  );
 
   if (!open) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onSave(form);
+    const firePct = parseOptionalNumber(fireReadyPercent);
+    const examsPct = parseOptionalNumber(examsCoveragePercent);
+    onSave({
+      ...kpis,
+      safeManDays: parseOptionalNumber(safeManDays),
+      activePermits: parseOptionalNumber(activePermits),
+      fireReadyPercent:
+        firePct !== null ? Math.min(100, Math.max(0, firePct)) : null,
+      fireTotalUnits: parseOptionalNumber(fireTotalUnits),
+      fireAttentionUnits: parseOptionalNumber(fireAttentionUnits),
+      examsCoveragePercent:
+        examsPct !== null ? Math.min(100, Math.max(0, examsPct)) : null,
+      openAccidents: parseOptionalNumber(openAccidents),
+      lastUpdatedLabel: lastUpdatedLabel.trim() || null,
+    });
     onClose();
   };
 
@@ -36,10 +80,10 @@ export function QuickEditModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <div>
             <h2 id="quick-edit-title" className="text-base font-bold text-slate-900">
-              به‌روزرسانی آمار شاخص‌های مرکزی
+              ثبت آمار واقعی شاخص‌های مرکزی
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              تغییرات به صورت محلی در مرورگر ذخیره می‌شوند.
+              فقط مقادیر واقعی استخراج‌شده از سامانه‌ها را وارد کنید. فیلد خالی به‌صورت «—» نمایش داده می‌شود.
             </p>
           </div>
           <button
@@ -61,10 +105,9 @@ export function QuickEditModal({
               <input
                 type="number"
                 min={0}
-                value={form.safeManDays}
-                onChange={(e) =>
-                  setForm({ ...form, safeManDays: Number(e.target.value) || 0 })
-                }
+                placeholder="بدون داده"
+                value={safeManDays}
+                onChange={(e) => setSafeManDays(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
@@ -76,10 +119,9 @@ export function QuickEditModal({
               <input
                 type="number"
                 min={0}
-                value={form.activePermits}
-                onChange={(e) =>
-                  setForm({ ...form, activePermits: Number(e.target.value) || 0 })
-                }
+                placeholder="بدون داده"
+                value={activePermits}
+                onChange={(e) => setActivePermits(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
@@ -92,13 +134,23 @@ export function QuickEditModal({
                 type="number"
                 min={0}
                 max={100}
-                value={form.fireReadyPercent}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    fireReadyPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
-                  })
-                }
+                placeholder="بدون داده"
+                value={fireReadyPercent}
+                onChange={(e) => setFireReadyPercent(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">
+                تعداد کل کپسول‌های اطفاء حریق
+              </span>
+              <input
+                type="number"
+                min={0}
+                placeholder="بدون داده"
+                value={fireTotalUnits}
+                onChange={(e) => setFireTotalUnits(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
@@ -110,13 +162,9 @@ export function QuickEditModal({
               <input
                 type="number"
                 min={0}
-                value={form.fireAttentionUnits}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    fireAttentionUnits: Number(e.target.value) || 0,
-                  })
-                }
+                placeholder="بدون داده"
+                value={fireAttentionUnits}
+                onChange={(e) => setFireAttentionUnits(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
@@ -129,31 +177,23 @@ export function QuickEditModal({
                 type="number"
                 min={0}
                 max={100}
-                value={form.examsCoveragePercent}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    examsCoveragePercent: Math.min(
-                      100,
-                      Math.max(0, Number(e.target.value) || 0)
-                    ),
-                  })
-                }
+                placeholder="بدون داده"
+                value={examsCoveragePercent}
+                onChange={(e) => setExamsCoveragePercent(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
 
-            <label className="block">
+            <label className="block sm:col-span-2">
               <span className="text-xs font-medium text-slate-700">
                 پرونده‌های باز حوادث (F-HS-07-00)
               </span>
               <input
                 type="number"
                 min={0}
-                value={form.openAccidents}
-                onChange={(e) =>
-                  setForm({ ...form, openAccidents: Number(e.target.value) || 0 })
-                }
+                placeholder="بدون داده"
+                value={openAccidents}
+                onChange={(e) => setOpenAccidents(e.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
               />
             </label>
@@ -161,14 +201,13 @@ export function QuickEditModal({
 
           <label className="block">
             <span className="text-xs font-medium text-slate-700">
-              برچسب دوره زمانی گزارش
+              برچسب دوره زمانی گزارش (اختیاری)
             </span>
             <input
               type="text"
-              value={form.lastUpdatedLabel}
-              onChange={(e) =>
-                setForm({ ...form, lastUpdatedLabel: e.target.value })
-              }
+              placeholder="مثلاً: دی ۱۴۰۵"
+              value={lastUpdatedLabel}
+              onChange={(e) => setLastUpdatedLabel(e.target.value)}
               className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
             />
           </label>
@@ -185,7 +224,7 @@ export function QuickEditModal({
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-cyan-800 hover:bg-cyan-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              ذخیره آمار
+              ذخیره آمار واقعی
             </button>
           </div>
         </form>

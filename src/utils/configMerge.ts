@@ -1,11 +1,11 @@
-import { DEFAULT_PORTAL_CONFIG } from '../data/defaultPortalData';
+import { DEFAULT_PORTAL_CONFIG, EMPTY_PORTAL_STATS } from '../data/defaultPortalData';
 import { PortalAppItem, PortalConfigState } from '../types/portal';
+import { sanitizeStatsPayload } from './liveStats';
 
 /**
  * Safely merges persisted localStorage configuration with the latest
- * repository defaults so future GitHub updates (new apps, new fields,
- * updated descriptions) are immediately available while preserving
- * user-edited URLs, KPIs, and pinned states.
+ * repository defaults so future GitHub updates expose new apps/features
+ * while keeping user-configured URLs, API endpoints, pins, and real stats.
  */
 export function mergePortalConfig(
   saved: Partial<PortalConfigState> | null | undefined
@@ -23,7 +23,6 @@ export function mergePortalConfig(
     }
   }
 
-  // Start from latest default apps so newly added apps and new schema fields appear automatically
   const mergedApps: PortalAppItem[] = DEFAULT_PORTAL_CONFIG.apps.map(
     (defaultApp) => {
       const override = savedAppsMap.get(defaultApp.id);
@@ -34,9 +33,10 @@ export function mergePortalConfig(
         title: override.title ?? defaultApp.title,
         url: override.url ?? defaultApp.url,
         pathLabel: override.pathLabel ?? defaultApp.pathLabel,
-        primaryMetricValue:
-          override.primaryMetricValue ?? defaultApp.primaryMetricValue,
-        statusLabel: override.statusLabel ?? defaultApp.statusLabel,
+        statsEndpoint:
+          typeof override.statsEndpoint === 'string'
+            ? override.statsEndpoint
+            : defaultApp.statsEndpoint,
         pinned:
           typeof override.pinned === 'boolean'
             ? override.pinned
@@ -45,7 +45,6 @@ export function mergePortalConfig(
     }
   );
 
-  // Preserve any custom user-added apps that do not exist in defaults
   for (const extra of savedAppsMap.values()) {
     if (extra.id && extra.title && extra.url) {
       mergedApps.push({
@@ -58,21 +57,12 @@ export function mergePortalConfig(
         categoryLabel: extra.categoryLabel ?? 'ایمنی',
         url: extra.url,
         pathLabel: extra.pathLabel ?? extra.url,
+        statsEndpoint:
+          typeof extra.statsEndpoint === 'string' ? extra.statsEndpoint : '',
         description: extra.description ?? '',
         ownerUnit: extra.ownerUnit ?? 'واحد HSE',
-        primaryMetricLabel: extra.primaryMetricLabel ?? 'وضعیت',
-        primaryMetricValue: extra.primaryMetricValue ?? '—',
-        secondaryMetricLabel: extra.secondaryMetricLabel ?? 'بخش',
-        secondaryMetricValue: extra.secondaryMetricValue ?? '—',
-        compliancePercent:
-          typeof extra.compliancePercent === 'number'
-            ? extra.compliancePercent
-            : 100,
-        sparkline: Array.isArray(extra.sparkline)
-          ? extra.sparkline
-          : [10, 10, 10, 10, 10, 10],
-        statusLabel: extra.statusLabel ?? 'فعال',
-        statusTone: extra.statusTone ?? 'neutral',
+        primaryMetricLabel: extra.primaryMetricLabel ?? 'شاخص اصلی',
+        secondaryMetricLabel: extra.secondaryMetricLabel ?? 'شاخص تکمیلی',
         pinned: Boolean(extra.pinned),
       });
     }
@@ -84,11 +74,11 @@ export function mergePortalConfig(
       saved.organizationName ?? DEFAULT_PORTAL_CONFIG.organizationName,
     unitName: saved.unitName ?? DEFAULT_PORTAL_CONFIG.unitName,
     serverHost: saved.serverHost ?? DEFAULT_PORTAL_CONFIG.serverHost,
-    dataNote: DEFAULT_PORTAL_CONFIG.dataNote,
-    kpis: {
-      ...DEFAULT_PORTAL_CONFIG.kpis,
-      ...(saved.kpis ?? {}),
-    },
+    summaryApiUrl:
+      typeof saved.summaryApiUrl === 'string' ? saved.summaryApiUrl : '',
     apps: mergedApps,
+    stats: saved.stats
+      ? sanitizeStatsPayload(saved.stats, EMPTY_PORTAL_STATS)
+      : EMPTY_PORTAL_STATS,
   };
 }

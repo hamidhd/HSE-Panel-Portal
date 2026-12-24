@@ -7,9 +7,14 @@ import {
   Pin,
   Search,
 } from 'lucide-react';
-import { AppCategory, PortalAppItem } from '../types/portal';
+import {
+  AppCategory,
+  AppLiveMetrics,
+  PortalAppItem,
+} from '../types/portal';
 import {
   copyToClipboard,
+  formatNumberFa,
   formatPercentFa,
   getStatusToneClasses,
 } from '../utils/format';
@@ -17,6 +22,7 @@ import { AppIcon } from './AppIcon';
 
 interface AppsCatalogViewProps {
   apps: PortalAppItem[];
+  appMetrics: Record<string, AppLiveMetrics>;
   onTogglePin: (appId: string) => void;
   onOpenAppInViewer: (appId: string) => void;
 }
@@ -30,8 +36,15 @@ const CATEGORY_FILTERS: { id: 'all' | 'pinned' | AppCategory; label: string }[] 
   { id: 'psychology', label: 'روان‌سنجی صنعتی' },
 ];
 
+function formatValue(v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'number') return formatNumberFa(v);
+  return v;
+}
+
 export function AppsCatalogView({
   apps,
+  appMetrics,
   onTogglePin,
   onOpenAppInViewer,
 }: AppsCatalogViewProps) {
@@ -132,7 +145,8 @@ export function AppsCatalogView({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filtered.map((app) => {
-            const tone = getStatusToneClasses(app.statusTone);
+            const metrics = appMetrics[app.id];
+            const tone = getStatusToneClasses(metrics?.statusTone ?? 'neutral');
             return (
               <article
                 key={app.id}
@@ -186,20 +200,32 @@ export function AppsCatalogView({
                     <div>
                       <div className="text-slate-500">{app.primaryMetricLabel}</div>
                       <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
-                        {app.primaryMetricValue}
+                        {formatValue(metrics?.primaryMetricValue)}
                       </div>
                     </div>
                     <div>
                       <div className="text-slate-500">{app.secondaryMetricLabel}</div>
                       <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
-                        {app.secondaryMetricValue}
+                        {formatValue(metrics?.secondaryMetricValue)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500">انطباق / پوشش</div>
-                      <div className={`mt-0.5 font-bold tabular-nums ${tone.text}`}>
-                        {formatPercentFa(app.compliancePercent)} · {app.statusLabel}
-                      </div>
+                      <div className="text-slate-500">وضعیت اتصال داده</div>
+                      {metrics?.compliancePercent !== null &&
+                      metrics?.compliancePercent !== undefined ? (
+                        <div className={`mt-0.5 font-bold tabular-nums ${tone.text}`}>
+                          {formatPercentFa(metrics.compliancePercent)}
+                          {metrics.statusLabel ? ` · ${metrics.statusLabel}` : ''}
+                        </div>
+                      ) : metrics?.statusLabel ? (
+                        <div className={`mt-0.5 font-medium ${tone.text}`}>
+                          {metrics.statusLabel}
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 text-slate-400">
+                          {app.statsEndpoint ? 'آماده همگام‌سازی' : 'متصل نشده'}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
