@@ -49,7 +49,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'عملیات و مجوز',
       url: 'http://10.1.1.17/ptw/',
       pathLabel: '/ptw/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/ptw/api/stats',
       description:
         'مدیریت الکترونیکی چرخه صدور مجوز کار برای فعالیت‌های پرخطر در خطوط تولید ورق گالوانیزه و رنگی.',
       ownerUnit: 'واحد ایمنی صنعتی',
@@ -67,7 +67,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'ایمنی',
       url: 'http://10.1.1.17/fire/',
       pathLabel: '/fire/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/fire/api/stats',
       description:
         'پایش موجودی و وضعیت شارژ و بازرسی کپسول‌های اطفاء حریق در سالن‌های تولید، انبار و تاسیسات کارخانه.',
       ownerUnit: 'واحد ایمنی و آتش‌نشانی',
@@ -85,7 +85,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'ایمنی',
       url: 'http://10.1.1.17/accident/',
       pathLabel: '/accident/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/accident/api/stats',
       description:
         'مستندسازی رسمی حوادث شغلی، ریشه‌یابی علل، پیگیری اقدامات اصلاحی و پیشگیرانه و گزارش‌های دوره.',
       ownerUnit: 'مدیریت HSE',
@@ -103,7 +103,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'ایمنی',
       url: 'http://10.1.1.17/safe/auth',
       pathLabel: '/safe/auth',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/safe/api/stats',
       description:
         'هسته مرکزی مدیریت فرآیندهای HSE شامل ارزیابی ریسک، مدیریت پیمانکاران، آموزش‌ها و چک‌لیست‌های بازرسی.',
       ownerUnit: 'مدیریت HSE',
@@ -121,7 +121,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'بهداشت شغلی',
       url: 'http://10.1.1.17/eform/',
       pathLabel: '/eform/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/eform/api/stats',
       description:
         'ثبت دیجیتال فرم‌های طب کار، بررسی نتایج شنوایی‌سنجی و مدیریت معاینات ادواری کارکنان.',
       ownerUnit: 'واحد بهداشت حرفه‌ای',
@@ -139,7 +139,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'بهداشت شغلی',
       url: 'http://10.1.1.17/medsanj/',
       pathLabel: '/medsanj/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/medsanj/api/stats',
       description:
         'مجموعه محاسبه‌گرها و مفسرهای تخصصی برای پشتیبانی تصمیم پزشک طب کار و ارزیابی‌های بالینی.',
       ownerUnit: 'پزشک و تیم طب کار',
@@ -157,7 +157,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'روان‌شناسی و بالینی',
       url: 'http://10.1.1.17/sycho/',
       pathLabel: '/sycho/',
-      statsEndpoint: '',
+      statsEndpoint: 'http://10.1.1.17/sycho/api/stats',
       description:
         'اجرای استاندارد آزمون‌های روان‌شناختی محیط کار برای کارکنان و اپراتورهای خطوط تولید.',
       ownerUnit: 'واحد سلامت روان صنعتی',

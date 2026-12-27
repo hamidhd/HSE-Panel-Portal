@@ -81,50 +81,104 @@ export function sanitizeKpis(
   const obj = raw as Record<string, unknown>;
   return {
     safeManDays:
-      'safeManDays' in obj
+      'safeManDays' in obj && obj.safeManDays !== null
         ? asNullableNumber(obj.safeManDays)
         : fallback.safeManDays,
     activePermits:
-      'activePermits' in obj
+      'activePermits' in obj && obj.activePermits !== null
         ? asNullableNumber(obj.activePermits)
         : fallback.activePermits,
     fireReadyPercent:
-      'fireReadyPercent' in obj
+      'fireReadyPercent' in obj && obj.fireReadyPercent !== null
         ? asNullableNumber(obj.fireReadyPercent)
         : fallback.fireReadyPercent,
     fireTotalUnits:
-      'fireTotalUnits' in obj
+      'fireTotalUnits' in obj && obj.fireTotalUnits !== null
         ? asNullableNumber(obj.fireTotalUnits)
         : fallback.fireTotalUnits,
     fireAttentionUnits:
-      'fireAttentionUnits' in obj
+      'fireAttentionUnits' in obj && obj.fireAttentionUnits !== null
         ? asNullableNumber(obj.fireAttentionUnits)
         : fallback.fireAttentionUnits,
     examsCoveragePercent:
-      'examsCoveragePercent' in obj
+      'examsCoveragePercent' in obj && obj.examsCoveragePercent !== null
         ? asNullableNumber(obj.examsCoveragePercent)
         : fallback.examsCoveragePercent,
     openAccidents:
-      'openAccidents' in obj
+      'openAccidents' in obj && obj.openAccidents !== null
         ? asNullableNumber(obj.openAccidents)
         : fallback.openAccidents,
     nearMissesMonth:
-      'nearMissesMonth' in obj
+      'nearMissesMonth' in obj && obj.nearMissesMonth !== null
         ? asNullableNumber(obj.nearMissesMonth)
         : fallback.nearMissesMonth,
     psychAssessmentsMonth:
-      'psychAssessmentsMonth' in obj
+      'psychAssessmentsMonth' in obj && obj.psychAssessmentsMonth !== null
         ? asNullableNumber(obj.psychAssessmentsMonth)
         : fallback.psychAssessmentsMonth,
     medSanjEvaluationsMonth:
-      'medSanjEvaluationsMonth' in obj
+      'medSanjEvaluationsMonth' in obj && obj.medSanjEvaluationsMonth !== null
         ? asNullableNumber(obj.medSanjEvaluationsMonth)
         : fallback.medSanjEvaluationsMonth,
     lastUpdatedLabel:
-      'lastUpdatedLabel' in obj
+      'lastUpdatedLabel' in obj && obj.lastUpdatedLabel !== null
         ? asNullableString(obj.lastUpdatedLabel)
         : fallback.lastUpdatedLabel,
   };
+}
+
+function mergeMonthlyTrend(
+  baseRows: MonthlySafetyRow[],
+  incomingRows: MonthlySafetyRow[]
+): MonthlySafetyRow[] {
+  const byMonth = new Map<string, MonthlySafetyRow>();
+  for (const row of baseRows) {
+    byMonth.set(row.month, { ...row });
+  }
+  for (const row of incomingRows) {
+    const prev = byMonth.get(row.month) ?? { month: row.month };
+    byMonth.set(row.month, {
+      month: row.month,
+      accidents: row.accidents ?? prev.accidents ?? null,
+      nearMisses: row.nearMisses ?? prev.nearMisses ?? null,
+      permits: row.permits ?? prev.permits ?? null,
+      exams: row.exams ?? prev.exams ?? null,
+      psychTests: row.psychTests ?? prev.psychTests ?? null,
+    });
+  }
+  return Array.from(byMonth.values());
+}
+
+function mergeZoneSafety(
+  baseRows: ZoneSafetyRow[],
+  incomingRows: ZoneSafetyRow[]
+): ZoneSafetyRow[] {
+  const byId = new Map<string, ZoneSafetyRow>();
+  for (const row of baseRows) {
+    byId.set(row.id, { ...row });
+  }
+  for (const row of incomingRows) {
+    const prev = byId.get(row.id);
+    if (!prev) {
+      byId.set(row.id, { ...row });
+      continue;
+    }
+    byId.set(row.id, {
+      id: row.id,
+      name: row.name || prev.name,
+      fireTotal: row.fireTotal ?? prev.fireTotal ?? null,
+      fireReady: row.fireReady ?? prev.fireReady ?? null,
+      fireDueSoon: row.fireDueSoon ?? prev.fireDueSoon ?? null,
+      fireExpired: row.fireExpired ?? prev.fireExpired ?? null,
+      activePtw: row.activePtw ?? prev.activePtw ?? null,
+      accidentsYtd: row.accidentsYtd ?? prev.accidentsYtd ?? null,
+      audiometryDone: row.audiometryDone ?? prev.audiometryDone ?? null,
+      audiometryTotal: row.audiometryTotal ?? prev.audiometryTotal ?? null,
+      psychScore: row.psychScore ?? prev.psychScore ?? null,
+      clinicalChecks: row.clinicalChecks ?? prev.clinicalChecks ?? null,
+    });
+  }
+  return Array.from(byId.values());
 }
 
 export function sanitizeStatsPayload(
@@ -151,7 +205,9 @@ export function sanitizeStatsPayload(
     }
   }
 
-  const monthlyTrend: MonthlySafetyRow[] = Array.isArray(obj.monthlyTrend)
+  const incomingMonthlyTrend: MonthlySafetyRow[] | null = Array.isArray(
+    obj.monthlyTrend
+  )
     ? obj.monthlyTrend
         .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
         .map((r) => ({
@@ -163,9 +219,15 @@ export function sanitizeStatsPayload(
           psychTests: asNullableNumber(r.psychTests),
         }))
         .filter((r) => r.month.length > 0)
-    : base.monthlyTrend;
+    : null;
+  const monthlyTrend =
+    incomingMonthlyTrend && incomingMonthlyTrend.length > 0
+      ? mergeMonthlyTrend(base.monthlyTrend, incomingMonthlyTrend)
+      : base.monthlyTrend;
 
-  const zoneSafety: ZoneSafetyRow[] = Array.isArray(obj.zoneSafety)
+  const incomingZoneSafety: ZoneSafetyRow[] | null = Array.isArray(
+    obj.zoneSafety
+  )
     ? obj.zoneSafety
         .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
         .map((r, idx) => ({
@@ -183,7 +245,11 @@ export function sanitizeStatsPayload(
           clinicalChecks: asNullableNumber(r.clinicalChecks),
         }))
         .filter((r) => r.name.length > 0)
-    : base.zoneSafety;
+    : null;
+  const zoneSafety =
+    incomingZoneSafety && incomingZoneSafety.length > 0
+      ? mergeZoneSafety(base.zoneSafety, incomingZoneSafety)
+      : base.zoneSafety;
 
   const permitTypes: PermitTypeRow[] = Array.isArray(obj.permitTypes)
     ? obj.permitTypes

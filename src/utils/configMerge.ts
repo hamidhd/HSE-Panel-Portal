@@ -34,7 +34,8 @@ export function mergePortalConfig(
         url: override.url ?? defaultApp.url,
         pathLabel: override.pathLabel ?? defaultApp.pathLabel,
         statsEndpoint:
-          typeof override.statsEndpoint === 'string'
+          typeof override.statsEndpoint === 'string' &&
+          override.statsEndpoint.trim().length > 0
             ? override.statsEndpoint
             : defaultApp.statsEndpoint,
         pinned:
