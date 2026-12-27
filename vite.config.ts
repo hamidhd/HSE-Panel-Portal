@@ -7,6 +7,16 @@ import { defineConfig } from 'vite';
 
 function resolveBuildVersion() {
   const builtAt = new Date().toISOString();
+  let appVersion = '1.3.0';
+  try {
+    const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8');
+    const pkg = JSON.parse(pkgRaw) as { version?: string };
+    if (pkg.version) {
+      appVersion = pkg.version;
+    }
+  } catch {
+    // Fallback to default version string if package.json is unreadable
+  }
   let commit = 'local';
   try {
     commit = execSync('git rev-parse --short HEAD', {
@@ -17,8 +27,8 @@ function resolveBuildVersion() {
   } catch {
     // Git metadata may not be available in all build environments
   }
-  const version = `${commit}-${Date.now().toString(36)}`;
-  return { version, commit, builtAt };
+  const version = `${appVersion}+${commit}-${Date.now().toString(36)}`;
+  return { appVersion, version, commit, builtAt };
 }
 
 export default defineConfig(() => {
@@ -26,6 +36,7 @@ export default defineConfig(() => {
 
   return {
     define: {
+      __PORTAL_APP_VERSION__: JSON.stringify(buildInfo.appVersion),
       __PORTAL_BUILD_VERSION__: JSON.stringify(buildInfo.version),
       __PORTAL_BUILD_COMMIT__: JSON.stringify(buildInfo.commit),
       __PORTAL_BUILD_TIME__: JSON.stringify(buildInfo.builtAt),

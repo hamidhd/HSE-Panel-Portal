@@ -61,6 +61,10 @@ export function SettingsDeployView({
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
   const statsFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const appVersion =
+    typeof __PORTAL_APP_VERSION__ !== 'undefined'
+      ? __PORTAL_APP_VERSION__
+      : '1.3.0';
   const buildCommit =
     typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
       ? __PORTAL_BUILD_COMMIT__
@@ -529,7 +533,7 @@ export function SettingsDeployView({
             </h2>
           </div>
           <span className="text-xs font-mono text-slate-500" dir="ltr">
-            Build: {buildCommit}
+            v{appVersion} · Build: {buildCommit}
           </span>
         </div>
 

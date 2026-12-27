@@ -1,5 +1,7 @@
 # پورتال یکپارچه واحد ایمنی، بهداشت و محیط زیست (HSE) — شرکت دانیال استیل
 
+**نسخه فعلی:** `v1.3.0` · [تاریخچه تغییرات (CHANGELOG)](./CHANGELOG.md)
+
 داشبورد مرکزی و پورتال دسترسی یکپارچه برای **۷ سامانه داخلی واحد ایمنی، بهداشت و محیط زیست (HSE)** شرکت دانیال استیل (تولید ورق گالوانیزه و رنگی)، طراحی‌شده برای استقرار روی **Windows Server** در شبکه داخلی (Intranet) بدون نیاز به دسترسی از بیرون شبکه.
 
 ---
@@ -20,11 +22,11 @@
 
 ## ۲. امکانات اصلی پورتال
 
-- **داشبورد مرکزی:** بنر معرفی کارخانه، نوار شاخص‌های کلیدی (روزهای بدون حادثه، آمادگی کپسول‌های اطفاء حریق، پوشش معاینات شغلی و شنوایی‌سنجی، مجوزهای کار فعال)، درگاه متقارن ۷ سامانه با روندنما (Sparkline) و نمودارهای تعاملی.
-- **سامانه‌ها و دسترسی سریع:** جستجو، فیلتر دسته‌بندی، سنجاق کردن سامانه‌های پرکاربرد، کپی آدرس شبکه، ورود مستقیم در تب جدید و باز کردن داخل پورتال.
-- **تحلیل و نمودارها:** فیلتر بر اساس خطوط تولید (خط گالوانیزه، خط رنگ، خط اسیدشویی، نورد سرد، انبار کویل و بارگیری، تاسیسات و پست برق) و نمودارهای تفکیکی حوادث، اطفاء حریق، شنوایی‌سنجی، مِدسِنج و روان‌سنج صنعتی.
+- **داشبورد مرکزی:** بنر رسمی کارخانه شرکت گروه صنعتی دانیال استیل، نوار شاخص‌های کلیدی (صرفاً مبتنی بر داده‌های واقعی)، درگاه متقارن ۷ سامانه و نمودارهای تعاملی با وضعیت انتظار داده واقعی.
+- **سامانه‌ها و دسترسی سریع:** جستجو، فیلتر دسته‌بندی، سنجاق کردن سامانه‌های پرکاربرد، کپی آدرس شبکه، ورود مستقیم در تب جدید و نمایش داخل پورتال.
+- **تحلیل و نمودارها:** فیلتر پویا بر اساس خطوط تولید دریافت‌شده از داده واقعی و نمودارهای تفکیکی حوادث، اطفاء حریق، شنوایی‌سنجی، مِدسِنج و روان‌سنج صنعتی (بدون هیچ داده فیک یا نمونه).
 - **نمایش یکپارچه سامانه (Workspace Viewer):** جابه‌جایی بین هر ۷ نرم‌افزار داخل کادر مرکزی (`iframe`) همراه با دکمه تازه‌سازی، کپی آدرس، بزرگ‌نمایی و باز کردن در تب جدید.
-- **تنظیمات و استقرار سرور:** ویرایش آدرس پایه سرور، لینک و آمار هر ۷ سامانه، خروجی/ورودی فایل پشتیبان `JSON` و کد آماده `web.config`.
+- **تنظیمات و اتصال داده:** اتصال به API تجمیعی مرکزی یا API اختصاصی هر ۷ سامانه، بارگذاری فایل خروجی واقعی `JSON`، دانلود قالب خالی `JSON`، مدیریت آدرس سرور، پشتیبان‌گیری تنظیمات، راهنمای استقرار IIS و نمایش نسخه جاری (`v1.3.0`).
 
 ---
 
@@ -32,29 +34,42 @@
 
 ```text
 .
-├── index.html                        # فایل ورودی HTML (راست‌به‌چپ فارسی + فونت‌ها)
+├── index.html                        # فایل ورودی HTML (راست‌به‌چپ فارسی + favicon لوگو + فونت‌ها)
 ├── metadata.json                     # مشخصات برنامه
-├── package.json                      # وابستگی‌ها و اسکریپت‌های اجرا و ساخت
-├── vite.config.ts                    # تنظیمات Vite و کپی خودکار تصاویر src/assets به dist
+├── package.json                      # نسخه پروژه (v1.3.0)، وابستگی‌ها و اسکریپت‌ها
+├── CHANGELOG.md                      # تاریخچه نسخه‌ها و تغییرات (SemVer)
+├── vite.config.ts                    # تنظیمات Vite، تولید version.json و کپی تصاویر به dist
 ├── tsconfig.json                     # تنظیمات TypeScript
+├── public/
+│   ├── web.config                    # تنظیمات IIS (SPA + MIME + جلوگیری از کش index.html و version.json)
+│   └── assets/aistudio/              # لوگوی رسمی دانیال استیل و تصویر واقعی نمای کارخانه
+├── scripts/
+│   ├── update-windows.ps1            # اسکریپت PowerShell آپدیت امن از GitHub، بکاپ و Rollback
+│   ├── install-auto-update-task.ps1  # ثبت Windows Scheduled Task برای آپدیت خودکار
+│   └── update-now.bat                # اجرای دستی و یک‌کلیک آپدیت روی سرور
 └── src/
     ├── main.tsx                      # نقطه ورود React
-    ├── App.tsx                       # اسکلت اصلی، منو، هدر و ذخیره محلی (localStorage)
+    ├── vite-env.d.ts                 # تعریف متغیرهای نسخه build-time
+    ├── App.tsx                       # اسکلت اصلی، اعلان نسخه جدید، همگام‌سازی API و ذخیره محلی v2
     ├── index.css                     # تنظیمات Tailwind CSS v4 و تایپوگرافی
-    ├── assets/images/                # تصاویر تولیدشده سالن گالوانیزه و اطفاء حریق
-    ├── types/portal.ts               # تعریف نوع‌های TypeScript
-    ├── utils/format.ts               # توابع فرمت اعداد فارسی و کپی در کلیپ‌بورد
-    ├── data/defaultPortalData.ts     # اطلاعات پیش‌فرض ۷ سامانه، خطوط تولید و web.config
+    ├── assets/images/                # تصویر راهروی اطفاء حریق
+    ├── types/portal.ts               # تعریف نوع‌های TypeScript (داده واقعی nullable)
+    ├── utils/
+    │   ├── format.ts                 # توابع فرمت اعداد فارسی و کپی در کلیپ‌بورد
+    │   ├── liveStats.ts              # دریافت زنده، اعتبارسنجی و پاک‌سازی آمار API / JSON
+    │   └── configMerge.ts            # ادغام هوشمند تنظیمات localStorage پس از آپدیت
+    ├── data/defaultPortalData.ts     # اطلاعات واقعی ۷ سامانه، قالب خالی JSON و web.config
     └── components/
-        ├── Sidebar.tsx               # منوی کناری راست و دسترسی سریع به ۷ سامانه
-        ├── OverviewView.tsx          # داشبورد مرکزی و نمودارهای خلاصه
+        ├── Sidebar.tsx               # منوی کناری راست با لوگوی رسمی دانیال استیل و میانبر ۷ سامانه
+        ├── OverviewView.tsx          # داشبورد مرکزی با نمای واقعی کارخانه و نمودارها
         ├── AppsCatalogView.tsx       # فهرست قابل جستجو و فیلتر سامانه‌ها
-        ├── AnalyticsView.tsx         # تحلیل جامع خطوط تولید و نمودارها
+        ├── AnalyticsView.tsx         # تحلیل جامع خطوط تولید (صرفاً از داده واقعی)
         ├── IntegratedViewer.tsx      # نمایشگر یکپارچه iframe برای ۷ سامانه
-        ├── SettingsDeployView.tsx    # تنظیمات آدرس‌ها، JSON و راهنمای IIS
-        ├── QuickEditModal.tsx        # پنجره ویرایش سریع شاخص‌های کلیدی
-        ├── AppIcon.tsx               # آیکون‌های اختصاصی و نشان دانیال استیل
-        └── Sparkline.tsx             # نمودار روندنمای کوچک SVG
+        ├── SettingsDeployView.tsx    # اتصال API واقعی، آپدیت GitHub و راهنمای IIS
+        ├── QuickEditModal.tsx        # ثبت دستی آمار واقعی شاخص‌های کلیدی
+        ├── DataEmptyState.tsx        # وضعیت انتظار داده واقعی برای نمودارها و جداول
+        ├── AppIcon.tsx               # آیکون‌های اختصاصی ۷ سامانه
+        └── Sparkline.tsx             # نمودار روندنمای کوچک SVG (فقط با داده واقعی)
 ```
 
 ---
@@ -119,8 +134,8 @@ npm run build
    └── src\assets\images\...
    ```
 
-### گام ۳: ایجاد فایل `web.config`
-یک فایل با نام دقیق **`web.config`** داخل `C:\inetpub\wwwroot\danial-hse-portal\` بسازید و محتوای زیر را در آن ذخیره کنید:
+### گام ۳: بررسی فایل `web.config`
+فایل **`public/web.config`** به‌صورت خودکار در هر `npm run build` داخل پوشه `dist/` کپی می‌شود و شامل تنظیمات SPA، MIME Typeها و جلوگیری از کش قدیمی برای `index.html` و `version.json` است تا پس از هر آپدیت کاربران فوراً نسخه جدید را دریافت کنند. محتوای فعلی این فایل:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -155,6 +170,41 @@ npm run build
       </rules>
     </rewrite>
   </system.webServer>
+  <location path="index.html">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="DisableCache" />
+      </staticContent>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache, no-store, must-revalidate" />
+          <add name="Pragma" value="no-cache" />
+          <add name="Expires" value="0" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="version.json">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="DisableCache" />
+      </staticContent>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache, no-store, must-revalidate" />
+          <add name="Pragma" value="no-cache" />
+          <add name="Expires" value="0" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="assets">
+    <system.webServer>
+      <staticContent>
+        <clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" />
+      </staticContent>
+    </system.webServer>
+  </location>
 </configuration>
 ```
 
@@ -251,10 +301,10 @@ serve -s dist -l 8080
 | مشکل | علت احتمالی | راه‌حل |
 | :--- | :--- | :--- |
 | خطای `HTTP 500.19` در IIS | نصب نبودن ماژول URL Rewrite | ماژول **IIS URL Rewrite** را نصب کنید و سرویس IIS (`iisreset`) را ری‌استارت کنید. |
-| تصاویر بنر نمایش داده نمی‌شوند | کپی نشدن پوشه `src/assets` یا قرار دادن سایت داخل Subfolder | بررسی کنید پوشه `dist\src\assets\images` کامل کپی شده باشد و پورتال روی ریشه یک سایت یا پورت مستقل باشد. |
+| تصاویر بنر یا لوگو نمایش داده نمی‌شوند | کپی نشدن کامل محتویات `dist/` یا قرار دادن سایت داخل Subfolder | بررسی کنید پوشه‌های `dist\assets\aistudio\` و `dist\src\assets\images\` کامل کپی شده باشند و پورتال روی ریشه یک سایت یا پورت مستقل باشد. |
 | `iframe` صفحه سفید یا خطای refused to connect می‌دهد | هدر `X-Frame-Options: DENY` یا تفاوت پورت/پروتکل | از دکمه «ورود مستقیم / تب جدید» استفاده کنید یا هدر `SAMEORIGIN` / `frame-ancestors` را در برنامه مقصد تنظیم کنید. |
 | از سایر کامپیوترهای شبکه باز نمی‌شود | بسته بودن پورت در فایروال ویندوز یا Binding اشتباه | Binding سایت در IIS را روی `10.1.1.17` یا `All Unassigned` بررسی کنید و قانون فایروال گام ۶ را بسازید. |
-| تغییرات جدید پس از Build دیده نمی‌شوند | کش مرورگر | با کلیدهای `Ctrl + F5` صفحه را در مرورگر به‌صورت کامل تازه‌سازی کنید. |
+| تغییرات جدید پس از Build دیده نمی‌شوند | کش مرورگر | با فایل `public/web.config` کش `index.html` و `version.json` غیرفعال است؛ در صورت نیاز با `Ctrl + F5` تازه‌سازی کنید. |
 
 ---
 
@@ -319,3 +369,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\update-windows.ps1 -DeployPat
 - **اعلان نسخه جدید در تب‌های باز:** اگر کاربری از قبل پورتال را باز نگه داشته باشد، به‌محض انتشار نسخه جدید یک نوار بالای صفحه با دکمه **«بارگذاری نسخه جدید»** ظاهر می‌شود.
 - **ادغام هوشمند تنظیمات (`localStorage`):** هنگام اضافه شدن نرم‌افزار جدید یا قابلیت‌های جدید در آپدیت‌های بعدی، لینک‌ها و شاخص‌های سفارشی کاربر حفظ شده و در عین حال همه ویژگی‌ها و سامانه‌های جدید به‌صورت خودکار نمایش داده می‌شوند.
 
+---
+
+## ۱۴. نسخه‌گذاری (Versioning)
+
+نسخه پورتال در فایل `package.json` به‌صورت **Semantic Versioning (`MAJOR.MINOR.PATCH`)** نگهداری می‌شود و در هر Build به‌طور خودکار در فایل `dist/version.json`، فوتر پورتال، بخش «تنظیمات و اتصال داده» و نوار اعلان نسخه جدید نمایش داده می‌شود.
+
+- `MAJOR`: تغییرات بنیادین معماری یا ناسازگار با نسخه‌های قبلی
+- `MINOR`: افزودن قابلیت، سامانه یا بخش جدید
+- `PATCH`: رفع خطا، اصلاح رابط کاربری یا به‌روزرسانی مستندات
+
+تاریخچه کامل تغییرات در فایل [`CHANGELOG.md`](./CHANGELOG.md) ثبت می‌شود.

@@ -25,6 +25,11 @@ const VIEW_LABELS: Record<PortalView, string> = {
   settings: 'تنظیمات و اتصال داده',
 };
 
+const CURRENT_APP_VERSION =
+  typeof __PORTAL_APP_VERSION__ !== 'undefined'
+    ? __PORTAL_APP_VERSION__
+    : '1.3.0';
+
 const CURRENT_BUILD_VERSION =
   typeof __PORTAL_BUILD_VERSION__ !== 'undefined'
     ? __PORTAL_BUILD_VERSION__
@@ -101,13 +106,16 @@ export default function App() {
           cache: 'no-store',
         });
         if (!res.ok) return;
-        const data = (await res.json()) as { version?: string };
+        const data = (await res.json()) as {
+          version?: string;
+          appVersion?: string;
+        };
         if (
           !cancelled &&
           data.version &&
           data.version !== CURRENT_BUILD_VERSION
         ) {
-          setUpdateAvailableVersion(data.version);
+          setUpdateAvailableVersion(data.appVersion || data.version);
         }
       } catch {
         // Silently ignore transient network hiccups
@@ -196,7 +204,7 @@ export default function App() {
             className="bg-cyan-900 text-white px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
           >
             <span>
-              نسخه جدید پورتال روی سرور منتشر شده است. برای فعال شدن ویژگی‌های جدید، صفحه را تازه‌سازی کنید.
+              نسخه جدید پورتال ({updateAvailableVersion}) روی سرور منتشر شده است. برای فعال شدن ویژگی‌های جدید، صفحه را تازه‌سازی کنید.
             </span>
             <button
               type="button"
@@ -291,7 +299,7 @@ export default function App() {
               {config.organizationName} · {config.unitName}
             </span>
             <span className="font-mono text-slate-400" dir="ltr">
-              {config.serverHost} · Intranet HSE Portal
+              v{CURRENT_APP_VERSION} · {config.serverHost} · Intranet HSE Portal
             </span>
           </div>
         </footer>
