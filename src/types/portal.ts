@@ -45,7 +45,6 @@ export interface HeadlineKpis {
   openAccidents: number | null;
   nearMissesMonth: number | null;
   psychAssessmentsMonth: number | null;
-  medSanjEvaluationsMonth: number | null;
   lastUpdatedLabel: string | null;
 }
 
@@ -70,7 +69,6 @@ export interface ZoneSafetyRow {
   audiometryDone?: number | null;
   audiometryTotal?: number | null;
   psychScore?: number | null;
-  clinicalChecks?: number | null;
 }
 
 export interface PermitTypeRow {

@@ -1,4 +1,8 @@
-import { DEFAULT_PORTAL_CONFIG, EMPTY_PORTAL_STATS } from '../data/defaultPortalData';
+import {
+  DEFAULT_PORTAL_CONFIG,
+  EMPTY_PORTAL_STATS,
+  STATS_EXCLUDED_APP_IDS,
+} from '../data/defaultPortalData';
 import { PortalAppItem, PortalConfigState } from '../types/portal';
 import { sanitizeStatsPayload } from './liveStats';
 
@@ -33,9 +37,10 @@ export function mergePortalConfig(
         title: override.title ?? defaultApp.title,
         url: override.url ?? defaultApp.url,
         pathLabel: override.pathLabel ?? defaultApp.pathLabel,
-        statsEndpoint:
-          typeof override.statsEndpoint === 'string' &&
-          override.statsEndpoint.trim().length > 0
+        statsEndpoint: STATS_EXCLUDED_APP_IDS.includes(defaultApp.id)
+          ? ''
+          : typeof override.statsEndpoint === 'string' &&
+              override.statsEndpoint.trim().length > 0
             ? override.statsEndpoint
             : defaultApp.statsEndpoint,
         pinned:

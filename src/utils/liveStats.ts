@@ -1,4 +1,7 @@
-import { EMPTY_PORTAL_STATS } from '../data/defaultPortalData';
+import {
+  EMPTY_PORTAL_STATS,
+  STATS_EXCLUDED_APP_IDS,
+} from '../data/defaultPortalData';
 import {
   AppLiveMetrics,
   FireAgentRow,
@@ -116,10 +119,6 @@ export function sanitizeKpis(
       'psychAssessmentsMonth' in obj && obj.psychAssessmentsMonth !== null
         ? asNullableNumber(obj.psychAssessmentsMonth)
         : fallback.psychAssessmentsMonth,
-    medSanjEvaluationsMonth:
-      'medSanjEvaluationsMonth' in obj && obj.medSanjEvaluationsMonth !== null
-        ? asNullableNumber(obj.medSanjEvaluationsMonth)
-        : fallback.medSanjEvaluationsMonth,
     lastUpdatedLabel:
       'lastUpdatedLabel' in obj && obj.lastUpdatedLabel !== null
         ? asNullableString(obj.lastUpdatedLabel)
@@ -175,7 +174,6 @@ function mergeZoneSafety(
       audiometryDone: row.audiometryDone ?? prev.audiometryDone ?? null,
       audiometryTotal: row.audiometryTotal ?? prev.audiometryTotal ?? null,
       psychScore: row.psychScore ?? prev.psychScore ?? null,
-      clinicalChecks: row.clinicalChecks ?? prev.clinicalChecks ?? null,
     });
   }
   return Array.from(byId.values());
@@ -191,10 +189,14 @@ export function sanitizeStatsPayload(
   const nextAppMetrics: Record<string, AppLiveMetrics> = {
     ...base.appMetrics,
   };
+  for (const excludedId of STATS_EXCLUDED_APP_IDS) {
+    delete nextAppMetrics[excludedId];
+  }
   if (obj.appMetrics && typeof obj.appMetrics === 'object') {
     for (const [id, metricsRaw] of Object.entries(
       obj.appMetrics as Record<string, unknown>
     )) {
+      if (STATS_EXCLUDED_APP_IDS.includes(id)) continue;
       const cleaned = sanitizeAppMetrics(metricsRaw);
       if (cleaned) {
         nextAppMetrics[id] = {
@@ -242,7 +244,6 @@ export function sanitizeStatsPayload(
           audiometryDone: asNullableNumber(r.audiometryDone),
           audiometryTotal: asNullableNumber(r.audiometryTotal),
           psychScore: asNullableNumber(r.psychScore),
-          clinicalChecks: asNullableNumber(r.clinicalChecks),
         }))
         .filter((r) => r.name.length > 0)
     : null;
@@ -321,8 +322,7 @@ export function hasAnyHeadlineData(kpis: HeadlineKpis): boolean {
     kpis.examsCoveragePercent !== null ||
     kpis.openAccidents !== null ||
     kpis.nearMissesMonth !== null ||
-    kpis.psychAssessmentsMonth !== null ||
-    kpis.medSanjEvaluationsMonth !== null
+    kpis.psychAssessmentsMonth !== null
   );
 }
 
@@ -339,7 +339,11 @@ export function hasAnyChartData(stats: RealPortalStats): boolean {
 
 export function hasConfiguredEndpoints(config: PortalConfigState): boolean {
   if (config.summaryApiUrl.trim().length > 0) return true;
-  return config.apps.some((app) => (app.statsEndpoint ?? '').trim().length > 0);
+  return config.apps.some(
+    (app) =>
+      !STATS_EXCLUDED_APP_IDS.includes(app.id) &&
+      (app.statsEndpoint ?? '').trim().length > 0
+  );
 }
 
 function nowLabelFa(): string {
@@ -399,8 +403,9 @@ export async function syncLiveStats(
     }
   }
 
-  // Per-system JSON stats endpoints (optional)
+  // Per-system JSON stats endpoints (excluding informational-only apps like medsanj)
   for (const app of config.apps) {
+    if (STATS_EXCLUDED_APP_IDS.includes(app.id)) continue;
     const endpoint = (app.statsEndpoint ?? '').trim();
     if (!endpoint) continue;
     try {

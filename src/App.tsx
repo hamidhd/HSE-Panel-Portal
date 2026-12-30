@@ -28,7 +28,7 @@ const VIEW_LABELS: Record<PortalView, string> = {
 const CURRENT_APP_VERSION =
   typeof __PORTAL_APP_VERSION__ !== 'undefined'
     ? __PORTAL_APP_VERSION__
-    : '1.4.0';
+    : '1.4.1';
 
 const CURRENT_BUILD_VERSION =
   typeof __PORTAL_BUILD_VERSION__ !== 'undefined'

@@ -7,6 +7,8 @@ export const COMPANY_LOGO_IMAGE = '/assets/aistudio/logo._26404712.png';
 export const HERO_PLANT_IMAGE = '/assets/aistudio/IMG_20241225_122752_5c4d7640.jpg';
 export const SAFETY_CORRIDOR_IMAGE = '/src/assets/images/hse_safety_plant_1797998532383.jpg';
 
+export const STATS_EXCLUDED_APP_IDS: readonly string[] = ['medsanj'];
+
 export const EMPTY_PORTAL_STATS: RealPortalStats = {
   sourceLabel: null,
   syncedAt: null,
@@ -20,7 +22,6 @@ export const EMPTY_PORTAL_STATS: RealPortalStats = {
     openAccidents: null,
     nearMissesMonth: null,
     psychAssessmentsMonth: null,
-    medSanjEvaluationsMonth: null,
     lastUpdatedLabel: null,
   },
   appMetrics: {},
@@ -139,12 +140,12 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
       categoryLabel: 'بهداشت شغلی',
       url: 'http://10.1.1.17/medsanj/',
       pathLabel: '/medsanj/',
-      statsEndpoint: 'http://10.1.1.17/medsanj/api/stats',
+      statsEndpoint: '',
       description:
-        'مجموعه محاسبه‌گرها و مفسرهای تخصصی برای پشتیبانی تصمیم پزشک طب کار و ارزیابی‌های بالینی.',
+        'مجموعه محاسبه‌گرها و مفسرهای آموزشی برای افزایش اطلاعات پایه سلامت و پزشکی پرسنل (خارج از گزارش‌های آماری پورتال).',
       ownerUnit: 'پزشک و تیم طب کار',
-      primaryMetricLabel: 'ارزیابی بالینی دوره',
-      secondaryMetricLabel: 'ماژول فعال',
+      primaryMetricLabel: 'ماهیت سامانه',
+      secondaryMetricLabel: 'مشارکت در آمار پورتال',
       pinned: false,
     },
     {
@@ -184,7 +185,6 @@ export const STATS_JSON_TEMPLATE = {
     openAccidents: null,
     nearMissesMonth: null,
     psychAssessmentsMonth: null,
-    medSanjEvaluationsMonth: null,
     lastUpdatedLabel: null,
   },
   appMetrics: {
@@ -193,7 +193,6 @@ export const STATS_JSON_TEMPLATE = {
     accident: { primaryMetricValue: null, secondaryMetricValue: null, compliancePercent: null, statusLabel: null, statusTone: 'neutral', sparkline: [] },
     safe: { primaryMetricValue: null, secondaryMetricValue: null, compliancePercent: null, statusLabel: null, statusTone: 'neutral', sparkline: [] },
     eform: { primaryMetricValue: null, secondaryMetricValue: null, compliancePercent: null, statusLabel: null, statusTone: 'neutral', sparkline: [] },
-    medsanj: { primaryMetricValue: null, secondaryMetricValue: null, compliancePercent: null, statusLabel: null, statusTone: 'neutral', sparkline: [] },
     sycho: { primaryMetricValue: null, secondaryMetricValue: null, compliancePercent: null, statusLabel: null, statusTone: 'neutral', sparkline: [] },
   },
   monthlyTrend: [],

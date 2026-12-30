@@ -55,8 +55,6 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
     let hasAud = false;
     let psychSum = 0;
     let psychCount = 0;
-    let clinicalSum = 0;
-    let hasClinical = false;
     let activePtwSum = 0;
     let hasPtw = false;
     let accidentsSum = 0;
@@ -81,10 +79,6 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
         psychSum += z.psychScore;
         psychCount += 1;
       }
-      if (z.clinicalChecks !== null && z.clinicalChecks !== undefined) {
-        clinicalSum += z.clinicalChecks;
-        hasClinical = true;
-      }
       if (z.activePtw !== null && z.activePtw !== undefined) {
         activePtwSum += z.activePtw;
         hasPtw = true;
@@ -102,9 +96,8 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
       audDone,
       audTotal,
       hasAud,
+      psychCount,
       psychAvg: psychCount > 0 ? Math.round(psychSum / psychCount) : null,
-      clinicalSum,
-      hasClinical,
       activePtwSum,
       hasPtw,
       accidentsSum,
@@ -135,7 +128,7 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
             تحلیل و نمودارهای یکپارچه HSE
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            تمامی نمودارها صرفاً بر اساس داده‌های واقعی دریافت‌شده از ۷ سامانه دانیال استیل رسم می‌شوند
+            نمودارها صرفاً بر اساس داده‌های واقعی ۶ سامانه آماری دانیال استیل رسم می‌شوند (مِدسِنج به‌دلیل ماهیت آموزشی در آمار لحاظ نمی‌شود)
           </p>
         </div>
         {stats.syncedAt && (
@@ -200,9 +193,9 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
               : '—'}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
-            {totals.hasClinical
-              ? `${formatNumberFa(totals.clinicalSum)} ارزیابی بالینی مِدسِنج`
-              : 'بدون داده از /sycho/ و /medsanj/'}
+            {totals.psychCount > 0
+              ? `میانگین ${formatNumberFa(totals.psychCount)} بخش از سامانه /sycho/`
+              : 'بدون داده از /sycho/'}
           </div>
         </div>
         <div className="rounded-xl bg-white border border-slate-200 p-4">
@@ -544,7 +537,6 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
                   <th className="py-2.5 px-3 text-left font-medium">PTW فعال</th>
                   <th className="py-2.5 px-3 text-left font-medium">حادثه سال جاری</th>
                   <th className="py-2.5 px-3 text-left font-medium">شنوایی‌سنجی</th>
-                  <th className="py-2.5 px-3 text-left font-medium">مِدسِنج</th>
                   <th className="py-2.5 px-3 text-left font-medium">روان‌سنج</th>
                 </tr>
               </thead>
@@ -608,12 +600,6 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
                                   100
                               )
                             )
-                          : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-left text-slate-700 whitespace-nowrap">
-                        {zone.clinicalChecks !== null &&
-                        zone.clinicalChecks !== undefined
-                          ? `${formatNumberFa(zone.clinicalChecks)} مورد`
                           : '—'}
                       </td>
                       <td className="py-3 px-3 text-left text-slate-900 font-semibold whitespace-nowrap">

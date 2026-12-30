@@ -23,6 +23,7 @@ import {
 import {
   CHART_FALLBACK_COLORS,
   HERO_PLANT_IMAGE,
+  STATS_EXCLUDED_APP_IDS,
 } from '../data/defaultPortalData';
 import {
   AppLiveMetrics,
@@ -230,9 +231,9 @@ export function OverviewView({
             )}
           </div>
           <div className="mt-2 text-xs text-slate-500 tabular-nums">
-            {kpis.medSanjEvaluationsMonth !== null
-              ? `${formatNumberFa(kpis.medSanjEvaluationsMonth)} ارزیابی بالینی مِدسِنج`
-              : 'در انتظار داده سامانه‌های /eform/ و /medsanj/'}
+            {kpis.examsCoveragePercent !== null
+              ? 'مبتنی بر داده واقعی سامانه /eform/'
+              : 'در انتظار داده سامانه معاینات شغلی (/eform/)'}
           </div>
         </div>
 
@@ -564,7 +565,7 @@ export function OverviewView({
                 پوشش معاینات شغلی، شنوایی‌سنجی و شاخص روان‌سنج به تفکیک خط
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                ترکیب خروجی واقعی سامانه‌های /eform/، /medsanj/ و /sycho/
+                ترکیب خروجی واقعی سامانه‌های /eform/ و /sycho/
               </p>
             </div>
             <button
@@ -584,7 +585,6 @@ export function OverviewView({
                     <th className="py-2.5 text-right font-medium">شنوایی‌سنجی و معاینه</th>
                     <th className="py-2.5 text-left font-medium">درصد پوشش</th>
                     <th className="py-2.5 text-left font-medium">روان‌سنج</th>
-                    <th className="py-2.5 text-left font-medium">ارزیابی مِدسِنج</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -616,12 +616,6 @@ export function OverviewView({
                         <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
                           {zone.psychScore !== null && zone.psychScore !== undefined
                             ? `${formatNumberFa(zone.psychScore)} از ۱۰۰`
-                            : '—'}
-                        </td>
-                        <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
-                          {zone.clinicalChecks !== null &&
-                          zone.clinicalChecks !== undefined
-                            ? `${formatNumberFa(zone.clinicalChecks)} مورد`
                             : '—'}
                         </td>
                       </tr>
@@ -671,6 +665,8 @@ function AppLaunchCard({
       : metrics?.statusTone === 'safe'
       ? '#059669'
       : '#0E7490';
+
+  const isExcludedFromStats = STATS_EXCLUDED_APP_IDS.includes(app.id);
 
   const hasPrimary =
     metrics?.primaryMetricValue !== null &&
@@ -723,26 +719,47 @@ function AppLaunchCard({
 
       <div className="space-y-3">
         <div className="pt-3 border-t border-slate-100 flex items-end justify-between gap-2">
-          <div>
-            <div className="text-[11px] text-slate-500">{app.primaryMetricLabel}</div>
-            <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
-              {hasPrimary ? formatMetricValue(metrics?.primaryMetricValue) : '—'}
-            </div>
-          </div>
-          <div className="text-left">
-            {metrics?.statusLabel ? (
-              <div className={`text-[11.5px] font-medium ${tone.text}`}>
-                {metrics.statusLabel}
+          {isExcludedFromStats ? (
+            <>
+              <div>
+                <div className="text-[11px] text-slate-500">{app.primaryMetricLabel}</div>
+                <div className="text-xs font-semibold text-slate-700 mt-1">
+                  اطلاعات پایه و آموزشی
+                </div>
               </div>
-            ) : (
-              <div className="text-[11px] text-slate-400">در انتظار داده واقعی</div>
-            )}
-            <div className="text-[11px] text-slate-400 tabular-nums">
-              {hasSecondary
-                ? formatMetricValue(metrics?.secondaryMetricValue)
-                : app.secondaryMetricLabel}
-            </div>
-          </div>
+              <div className="text-left">
+                <div className="text-[11.5px] font-medium text-slate-500">
+                  خارج از آمار پورتال
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  صرفاً جهت آگاهی پرسنل
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="text-[11px] text-slate-500">{app.primaryMetricLabel}</div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {hasPrimary ? formatMetricValue(metrics?.primaryMetricValue) : '—'}
+                </div>
+              </div>
+              <div className="text-left">
+                {metrics?.statusLabel ? (
+                  <div className={`text-[11.5px] font-medium ${tone.text}`}>
+                    {metrics.statusLabel}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-400">در انتظار داده واقعی</div>
+                )}
+                <div className="text-[11px] text-slate-400 tabular-nums">
+                  {hasSecondary
+                    ? formatMetricValue(metrics?.secondaryMetricValue)
+                    : app.secondaryMetricLabel}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

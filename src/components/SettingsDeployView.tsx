@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_PORTAL_CONFIG,
   EMPTY_PORTAL_STATS,
+  STATS_EXCLUDED_APP_IDS,
   STATS_JSON_TEMPLATE,
   WINDOWS_SERVER_WEB_CONFIG,
 } from '../data/defaultPortalData';
@@ -64,7 +65,7 @@ export function SettingsDeployView({
   const appVersion =
     typeof __PORTAL_APP_VERSION__ !== 'undefined'
       ? __PORTAL_APP_VERSION__
-      : '1.4.0';
+      : '1.4.1';
   const buildCommit =
     typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
       ? __PORTAL_BUILD_COMMIT__
@@ -226,7 +227,7 @@ export function SettingsDeployView({
             تنظیمات، اتصال داده واقعی و استقرار سرور
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            اتصال APIهای واقعی ۷ سامانه داخلی، وارد کردن خروجی JSON، مدیریت آدرس‌ها و استقرار روی IIS
+            اتصال APIهای واقعی ۶ سامانه آماری، وارد کردن خروجی JSON، مدیریت آدرس ۷ سامانه و استقرار روی IIS
           </p>
         </div>
 
@@ -297,7 +298,7 @@ export function SettingsDeployView({
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          این پورتال هیچ عدد فرضی یا نمونه نمایش نمی‌دهد. برای فعال شدن نمودارها می‌توانید یک <span className="font-medium text-slate-800">آدرس API تجمیعی JSON</span> از سرور داخلی (یا آدرس API جداگانه برای هر یک از ۷ سامانه در جدول پایین) تعریف کنید و یا فایل JSON خروجی واقعی سامانه‌ها را مستقیماً بارگذاری نمایید.
+          این پورتال هیچ عدد فرضی یا نمونه نمایش نمی‌دهد. برای فعال شدن نمودارها می‌توانید یک <span className="font-medium text-slate-800">آدرس API تجمیعی JSON</span> از سرور داخلی (یا آدرس API جداگانه برای ۶ سامانه آماری در جدول پایین) تعریف کنید و یا فایل JSON خروجی واقعی سامانه‌ها را مستقیماً بارگذاری نمایید. سامانه مِدسِنج به‌دلیل ماهیت آموزشی در گزارش‌های آماری لحاظ نمی‌شود.
         </p>
 
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-end">
@@ -507,16 +508,22 @@ export function SettingsDeployView({
                 <span className="text-[11px] text-slate-500">
                   آدرس API آمار JSON (اختیاری)
                 </span>
-                <input
-                  type="text"
-                  dir="ltr"
-                  placeholder={`${app.url.replace(/\/+$/, '')}/api/stats`}
-                  value={app.statsEndpoint ?? ''}
-                  onChange={(e) =>
-                    handleAppChange(app.id, 'statsEndpoint', e.target.value)
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono placeholder:text-slate-300 focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
-                />
+                {STATS_EXCLUDED_APP_IDS.includes(app.id) ? (
+                  <div className="mt-1 w-full rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
+                    خارج از آمار پورتال (ابزار آموزشی)
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    dir="ltr"
+                    placeholder={`${app.url.replace(/\/+$/, '')}/api/stats`}
+                    value={app.statsEndpoint ?? ''}
+                    onChange={(e) =>
+                      handleAppChange(app.id, 'statsEndpoint', e.target.value)
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono placeholder:text-slate-300 focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+                  />
+                )}
               </label>
             </div>
           ))}

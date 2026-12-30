@@ -7,6 +7,7 @@ import {
   Pin,
   Search,
 } from 'lucide-react';
+import { STATS_EXCLUDED_APP_IDS } from '../data/defaultPortalData';
 import {
   AppCategory,
   AppLiveMetrics,
@@ -197,36 +198,61 @@ export function AppsCatalogView({
                   </p>
 
                   <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-3 gap-3 text-xs">
-                    <div>
-                      <div className="text-slate-500">{app.primaryMetricLabel}</div>
-                      <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
-                        {formatValue(metrics?.primaryMetricValue)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-slate-500">{app.secondaryMetricLabel}</div>
-                      <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
-                        {formatValue(metrics?.secondaryMetricValue)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-slate-500">وضعیت اتصال داده</div>
-                      {metrics?.compliancePercent !== null &&
-                      metrics?.compliancePercent !== undefined ? (
-                        <div className={`mt-0.5 font-bold tabular-nums ${tone.text}`}>
-                          {formatPercentFa(metrics.compliancePercent)}
-                          {metrics.statusLabel ? ` · ${metrics.statusLabel}` : ''}
+                    {STATS_EXCLUDED_APP_IDS.includes(app.id) ? (
+                      <>
+                        <div>
+                          <div className="text-slate-500">{app.primaryMetricLabel}</div>
+                          <div className="mt-0.5 font-semibold text-slate-700">
+                            آموزشی / اطلاعات پایه
+                          </div>
                         </div>
-                      ) : metrics?.statusLabel ? (
-                        <div className={`mt-0.5 font-medium ${tone.text}`}>
-                          {metrics.statusLabel}
+                        <div>
+                          <div className="text-slate-500">{app.secondaryMetricLabel}</div>
+                          <div className="mt-0.5 font-semibold text-slate-700">
+                            خارج از آمار پورتال
+                          </div>
                         </div>
-                      ) : (
-                        <div className="mt-0.5 text-slate-400">
-                          {app.statsEndpoint ? 'آماده همگام‌سازی' : 'متصل نشده'}
+                        <div>
+                          <div className="text-slate-500">وضعیت اتصال داده</div>
+                          <div className="mt-0.5 text-slate-500">
+                            بدون جمع‌آوری آمار
+                          </div>
                         </div>
-                      )}
-                    </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="text-slate-500">{app.primaryMetricLabel}</div>
+                          <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                            {formatValue(metrics?.primaryMetricValue)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{app.secondaryMetricLabel}</div>
+                          <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                            {formatValue(metrics?.secondaryMetricValue)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">وضعیت اتصال داده</div>
+                          {metrics?.compliancePercent !== null &&
+                          metrics?.compliancePercent !== undefined ? (
+                            <div className={`mt-0.5 font-bold tabular-nums ${tone.text}`}>
+                              {formatPercentFa(metrics.compliancePercent)}
+                              {metrics.statusLabel ? ` · ${metrics.statusLabel}` : ''}
+                            </div>
+                          ) : metrics?.statusLabel ? (
+                            <div className={`mt-0.5 font-medium ${tone.text}`}>
+                              {metrics.statusLabel}
+                            </div>
+                          ) : (
+                            <div className="mt-0.5 text-slate-400">
+                              {app.statsEndpoint ? 'آماده همگام‌سازی' : 'متصل نشده'}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
