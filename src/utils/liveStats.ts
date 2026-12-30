@@ -15,7 +15,10 @@ import {
   SyncAppStatus,
   ZoneSafetyRow,
 } from '../types/portal';
-
+import {
+  parseIncidentDate,
+  resolveSafeManDays,
+} from './jalaliDate';
 function asNullableNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim() !== '') {
@@ -82,11 +85,26 @@ export function sanitizeKpis(
 ): HeadlineKpis {
   if (!raw || typeof raw !== 'object') return { ...fallback };
   const obj = raw as Record<string, unknown>;
+  const rawLastAccidentDate =
+    'lastAccidentDate' in obj && obj.lastAccidentDate !== null
+      ? asNullableString(obj.lastAccidentDate)
+      : fallback.lastAccidentDate ?? null;
+  const normalizedLastAccidentDate =
+    rawLastAccidentDate && parseIncidentDate(rawLastAccidentDate)
+      ? rawLastAccidentDate
+      : null;
+  const rawSafeManDays =
+    'safeManDays' in obj && obj.safeManDays !== null
+      ? asNullableNumber(obj.safeManDays)
+      : fallback.safeManDays;
+  const safeManDays = resolveSafeManDays(
+    rawSafeManDays,
+    normalizedLastAccidentDate
+  );
+
   return {
-    safeManDays:
-      'safeManDays' in obj && obj.safeManDays !== null
-        ? asNullableNumber(obj.safeManDays)
-        : fallback.safeManDays,
+    safeManDays,
+    lastAccidentDate: normalizedLastAccidentDate,
     activePermits:
       'activePermits' in obj && obj.activePermits !== null
         ? asNullableNumber(obj.activePermits)
@@ -317,6 +335,7 @@ export function sanitizeStatsPayload(
 export function hasAnyHeadlineData(kpis: HeadlineKpis): boolean {
   return (
     kpis.safeManDays !== null ||
+    Boolean(kpis.lastAccidentDate) ||
     kpis.activePermits !== null ||
     kpis.fireReadyPercent !== null ||
     kpis.examsCoveragePercent !== null ||

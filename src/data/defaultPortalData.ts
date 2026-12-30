@@ -14,6 +14,7 @@ export const EMPTY_PORTAL_STATS: RealPortalStats = {
   syncedAt: null,
   kpis: {
     safeManDays: null,
+    lastAccidentDate: null,
     activePermits: null,
     fireReadyPercent: null,
     fireTotalUnits: null,
@@ -179,6 +180,7 @@ export const STATS_JSON_TEMPLATE = {
   syncedAt: null,
   kpis: {
     safeManDays: null,
+    lastAccidentDate: null,
     activePermits: null,
     fireReadyPercent: null,
     fireTotalUnits: null,

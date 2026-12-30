@@ -1,6 +1,12 @@
 import { useState, FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { HeadlineKpis } from '../types/portal';
+import { formatNumberFa } from '../utils/format';
+import {
+  calculateSafeDaysFromDate,
+  getTodayJalaliLabel,
+  parseIncidentDate,
+} from '../utils/jalaliDate';
 
 interface QuickEditModalProps {
   open: boolean;
@@ -24,6 +30,9 @@ export function QuickEditModal({
 }: QuickEditModalProps) {
   const [safeManDays, setSafeManDays] = useState(
     kpis.safeManDays !== null ? String(kpis.safeManDays) : ''
+  );
+  const [lastAccidentDate, setLastAccidentDate] = useState(
+    kpis.lastAccidentDate ?? ''
   );
   const [activePermits, setActivePermits] = useState(
     kpis.activePermits !== null ? String(kpis.activePermits) : ''
@@ -49,13 +58,25 @@ export function QuickEditModal({
 
   if (!open) return null;
 
+  const trimmedDate = lastAccidentDate.trim();
+  const parsedDate = trimmedDate ? parseIncidentDate(trimmedDate) : null;
+  const computedDays = trimmedDate
+    ? calculateSafeDaysFromDate(trimmedDate)
+    : null;
+  const dateHasError =
+    trimmedDate.length > 0 && (!parsedDate || computedDays === null);
+  const todayJalali = getTodayJalaliLabel();
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (dateHasError) return;
     const firePct = parseOptionalNumber(fireReadyPercent);
     const examsPct = parseOptionalNumber(examsCoveragePercent);
     onSave({
       ...kpis,
-      safeManDays: parseOptionalNumber(safeManDays),
+      lastAccidentDate: trimmedDate || null,
+      safeManDays:
+        computedDays !== null ? computedDays : parseOptionalNumber(safeManDays),
       activePermits: parseOptionalNumber(activePermits),
       fireReadyPercent:
         firePct !== null ? Math.min(100, Math.max(0, firePct)) : null,
@@ -98,17 +119,47 @@ export function QuickEditModal({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block sm:col-span-2">
+              <span className="text-xs font-medium text-slate-700">
+                تاریخ آخرین حادثه ناتوان‌کننده (شمسی یا میلادی)
+              </span>
+              <input
+                type="text"
+                dir="ltr"
+                placeholder="1405/01/15 یا 2026-04-04"
+                value={lastAccidentDate}
+                onChange={(e) => setLastAccidentDate(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+              />
+              {parsedDate && computedDays !== null ? (
+                <span className="mt-1 block text-[11px] text-emerald-700 tabular-nums">
+                  محاسبه دقیق تا امروز ({todayJalali}): {formatNumberFa(computedDays)} روز (از {parsedDate.displayJalali})
+                </span>
+              ) : dateHasError ? (
+                <span className="mt-1 block text-[11px] text-red-600">
+                  {parsedDate
+                    ? 'تاریخ واردشده جلوتر از تاریخ امروز است.'
+                    : 'فرمت یا روز تاریخ نامعتبر است (مثال صحیح: 1405/01/15 یا سال کبیسه ۱۴۰۳/۱۲/۳۰).'}
+                </span>
+              ) : (
+                <span className="mt-1 block text-[11px] text-slate-400">
+                  امروز به وقت تهران: {todayJalali} · با وارد کردن تاریخ، تعداد روز بدون حادثه به‌صورت دقیق و خودکار محاسبه می‌شود.
+                </span>
+              )}
+            </label>
+
             <label className="block">
               <span className="text-xs font-medium text-slate-700">
-                روزهای بدون حادثه ناتوان‌کننده
+                روزهای بدون حادثه (عدد دستی)
               </span>
               <input
                 type="number"
                 min={0}
+                disabled={computedDays !== null}
                 placeholder="بدون داده"
-                value={safeManDays}
+                value={computedDays !== null ? String(computedDays) : safeManDays}
                 onChange={(e) => setSafeManDays(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20 disabled:bg-slate-50 disabled:text-slate-500"
               />
             </label>
 

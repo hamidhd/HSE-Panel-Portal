@@ -37,6 +37,7 @@ export interface AppLiveMetrics {
 
 export interface HeadlineKpis {
   safeManDays: number | null;
+  lastAccidentDate?: string | null;
   activePermits: number | null;
   fireReadyPercent: number | null;
   fireTotalUnits: number | null;

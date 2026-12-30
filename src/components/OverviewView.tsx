@@ -38,6 +38,10 @@ import {
   getStatusToneClasses,
   toPersianDigits,
 } from '../utils/format';
+import {
+  parseIncidentDate,
+  resolveSafeManDays,
+} from '../utils/jalaliDate';
 import { hasConfiguredEndpoints } from '../utils/liveStats';
 import { AppIcon } from './AppIcon';
 import { DataEmptyState } from './DataEmptyState';
@@ -85,6 +89,11 @@ export function OverviewView({
   const { stats } = config;
   const { kpis } = stats;
   const endpointsConfigured = hasConfiguredEndpoints(config);
+  const parsedLastAccident = parseIncidentDate(kpis.lastAccidentDate);
+  const effectiveSafeDays = resolveSafeManDays(
+    kpis.safeManDays,
+    kpis.lastAccidentDate
+  );
 
   const fireChartData = stats.zoneSafety
     .filter((z) => z.fireReady !== null && z.fireReady !== undefined)
@@ -180,16 +189,22 @@ export function OverviewView({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {kpis.safeManDays !== null ? formatNumberFa(kpis.safeManDays) : '—'}
+              {effectiveSafeDays !== null ? formatNumberFa(effectiveSafeDays) : '—'}
             </span>
-            {kpis.safeManDays !== null && (
+            {effectiveSafeDays !== null && (
               <span className="text-xs text-slate-500">روز</span>
             )}
           </div>
           <div className="mt-2 text-xs text-slate-500 tabular-nums">
-            {kpis.openAccidents !== null
-              ? `${formatNumberFa(kpis.openAccidents)} پرونده باز در فرم F-HS-07-00`
-              : 'در انتظار داده سامانه حوادث (F-HS-07-00)'}
+            {parsedLastAccident
+              ? `از ${parsedLastAccident.displayJalali}${
+                  kpis.openAccidents !== null
+                    ? ` · ${formatNumberFa(kpis.openAccidents)} پرونده باز`
+                    : ''
+                }`
+              : kpis.openAccidents !== null
+                ? `${formatNumberFa(kpis.openAccidents)} پرونده باز در فرم F-HS-07-00`
+                : 'در انتظار داده سامانه حوادث (F-HS-07-00)'}
           </div>
         </div>
 
