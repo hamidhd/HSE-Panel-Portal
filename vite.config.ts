@@ -7,7 +7,7 @@ import { defineConfig } from 'vite';
 
 function resolveBuildVersion() {
   const builtAt = new Date().toISOString();
-  let appVersion = '1.5.1';
+  let appVersion = '1.5.2';
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };

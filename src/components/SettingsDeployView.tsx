@@ -69,7 +69,7 @@ export function SettingsDeployView({
   const appVersion =
     typeof __PORTAL_APP_VERSION__ !== 'undefined'
       ? __PORTAL_APP_VERSION__
-      : '1.5.1';
+      : '1.5.2';
   const buildCommit =
     typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
       ? __PORTAL_BUILD_COMMIT__

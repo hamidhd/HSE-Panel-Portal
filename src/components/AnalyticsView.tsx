@@ -600,7 +600,10 @@ export function AnalyticsView({ config, onNavigate }: AnalyticsViewProps) {
                                   100
                               )
                             )
-                          : '—'}
+                          : zone.audiometryDone !== null &&
+                              zone.audiometryDone !== undefined
+                            ? `${formatNumberFa(zone.audiometryDone)} نفر`
+                            : '—'}
                       </td>
                       <td className="py-3 px-3 text-left text-slate-900 font-semibold whitespace-nowrap">
                         {zone.psychScore !== null &&

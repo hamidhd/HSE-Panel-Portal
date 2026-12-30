@@ -103,13 +103,13 @@ export function OverviewView({
       نیازمند_سرویس: (zone.fireDueSoon ?? 0) + (zone.fireExpired ?? 0),
     }));
 
-  const audiometryZones = stats.zoneSafety.filter(
+  const healthPsychZones = stats.zoneSafety.filter(
     (z) =>
-      z.audiometryDone !== null &&
-      z.audiometryDone !== undefined &&
-      z.audiometryTotal !== null &&
-      z.audiometryTotal !== undefined &&
-      z.audiometryTotal > 0
+      (z.audiometryDone !== null && z.audiometryDone !== undefined) ||
+      (z.audiometryTotal !== null &&
+        z.audiometryTotal !== undefined &&
+        z.audiometryTotal > 0) ||
+      (z.psychScore !== null && z.psychScore !== undefined)
   );
 
   return (
@@ -591,7 +591,7 @@ export function OverviewView({
               تحلیل کامل
             </button>
           </div>
-          {audiometryZones.length > 0 ? (
+          {healthPsychZones.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -603,30 +603,50 @@ export function OverviewView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {audiometryZones.map((zone) => {
+                  {healthPsychZones.map((zone) => {
+                    const hasDone =
+                      zone.audiometryDone !== null &&
+                      zone.audiometryDone !== undefined;
+                    const hasTotal =
+                      zone.audiometryTotal !== null &&
+                      zone.audiometryTotal !== undefined &&
+                      zone.audiometryTotal > 0;
+                    const hasRatio = hasDone && hasTotal;
                     const done = zone.audiometryDone ?? 0;
                     const total = zone.audiometryTotal ?? 1;
-                    const pct = Math.round((done / total) * 100);
+                    const pct = hasRatio ? Math.round((done / total) * 100) : null;
                     return (
                       <tr key={zone.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-2.5 font-medium text-slate-900 whitespace-nowrap">
                           {zone.name}
                         </td>
                         <td className="py-2.5 min-w-[150px]">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-cyan-700"
-                                style={{ width: `${Math.min(100, pct)}%` }}
-                              />
+                          {hasRatio ? (
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-cyan-700"
+                                  style={{ width: `${Math.min(100, Math.max(0, pct ?? 0))}%` }}
+                                />
+                              </div>
+                              <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                                {formatNumberFa(done)}/{formatNumberFa(total)}
+                              </span>
                             </div>
-                            <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                              {formatNumberFa(done)}/{formatNumberFa(total)}
+                          ) : hasDone ? (
+                            <span className="text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                              {formatNumberFa(done)} نفر انجام‌شده
                             </span>
-                          </div>
+                          ) : hasTotal ? (
+                            <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                              از {formatNumberFa(zone.audiometryTotal ?? 0)} نفر
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
                         </td>
                         <td className="py-2.5 text-left font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                          {formatPercentFa(pct)}
+                          {pct !== null ? formatPercentFa(pct) : '—'}
                         </td>
                         <td className="py-2.5 text-left text-slate-700 tabular-nums whitespace-nowrap">
                           {zone.psychScore !== null && zone.psychScore !== undefined
@@ -643,7 +663,11 @@ export function OverviewView({
             <DataEmptyState
               compact
               title="داده معاینات شغلی و بخش‌های تولید بارگذاری نشده"
-              description="هیچ عدد فرضی نمایش داده نمی‌شود. فایل خروجی JSON یا آدرس API واقعی خطوط تولید را متصل کنید."
+              description={
+                stats.zoneSafety.length > 0
+                  ? `${formatNumberFa(stats.zoneSafety.length)} بخش از سامانه‌ها دریافت شده، اما فیلدهای audiometryDone / audiometryTotal یا psychScore هنوز در خروجی /eform/ و /sycho/ وجود ندارند.`
+                  : 'هیچ عدد فرضی نمایش داده نمی‌شود. خروجی آرایه zoneSafety را از سامانه‌های /eform/ و /sycho/ متصل کنید.'
+              }
               onAction={() => onNavigate('settings')}
             />
           )}

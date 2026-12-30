@@ -16,16 +16,28 @@ import {
   ZoneSafetyRow,
 } from '../types/portal';
 import {
+  normalizeLatinDigits,
   parseIncidentDate,
   resolveSafeManDays,
 } from './jalaliDate';
 function asNullableNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
+    const cleaned = normalizeLatinDigits(value.trim()).replace(/,/g, '');
+    const parsed = Number(cleaned);
     if (Number.isFinite(parsed)) return parsed;
   }
   return null;
+}
+
+function normalizeZoneName(name: string): string {
+  return name
+    .trim()
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 }
 
 function asNullableString(value: unknown): string | null {
@@ -170,18 +182,26 @@ function mergeZoneSafety(
   baseRows: ZoneSafetyRow[],
   incomingRows: ZoneSafetyRow[]
 ): ZoneSafetyRow[] {
-  const byId = new Map<string, ZoneSafetyRow>();
-  for (const row of baseRows) {
-    byId.set(row.id, { ...row });
-  }
+  const merged: ZoneSafetyRow[] = baseRows.map((row) => ({ ...row }));
+  const findIndex = (incoming: ZoneSafetyRow): number => {
+    const byIdIdx = merged.findIndex((r) => r.id === incoming.id);
+    if (byIdIdx !== -1) return byIdIdx;
+    const normalizedIncoming = normalizeZoneName(incoming.name);
+    if (!normalizedIncoming) return -1;
+    return merged.findIndex(
+      (r) => normalizeZoneName(r.name) === normalizedIncoming
+    );
+  };
+
   for (const row of incomingRows) {
-    const prev = byId.get(row.id);
-    if (!prev) {
-      byId.set(row.id, { ...row });
+    const idx = findIndex(row);
+    if (idx === -1) {
+      merged.push({ ...row });
       continue;
     }
-    byId.set(row.id, {
-      id: row.id,
+    const prev = merged[idx];
+    merged[idx] = {
+      id: prev.id || row.id,
       name: row.name || prev.name,
       fireTotal: row.fireTotal ?? prev.fireTotal ?? null,
       fireReady: row.fireReady ?? prev.fireReady ?? null,
@@ -192,9 +212,9 @@ function mergeZoneSafety(
       audiometryDone: row.audiometryDone ?? prev.audiometryDone ?? null,
       audiometryTotal: row.audiometryTotal ?? prev.audiometryTotal ?? null,
       psychScore: row.psychScore ?? prev.psychScore ?? null,
-    });
+    };
   }
-  return Array.from(byId.values());
+  return merged;
 }
 
 export function sanitizeStatsPayload(
@@ -250,20 +270,24 @@ export function sanitizeStatsPayload(
   )
     ? obj.zoneSafety
         .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
-        .map((r, idx) => ({
-          id: asNullableString(r.id) ?? `zone-${idx}`,
-          name: asNullableString(r.name) ?? '',
-          fireTotal: asNullableNumber(r.fireTotal),
-          fireReady: asNullableNumber(r.fireReady),
-          fireDueSoon: asNullableNumber(r.fireDueSoon),
-          fireExpired: asNullableNumber(r.fireExpired),
-          activePtw: asNullableNumber(r.activePtw),
-          accidentsYtd: asNullableNumber(r.accidentsYtd),
-          audiometryDone: asNullableNumber(r.audiometryDone),
-          audiometryTotal: asNullableNumber(r.audiometryTotal),
-          psychScore: asNullableNumber(r.psychScore),
-        }))
-        .filter((r) => r.name.length > 0)
+        .map((r) => {
+          const name = asNullableString(r.name) ?? '';
+          const rawId = asNullableString(r.id);
+          return {
+            id: rawId ?? normalizeZoneName(name),
+            name,
+            fireTotal: asNullableNumber(r.fireTotal),
+            fireReady: asNullableNumber(r.fireReady),
+            fireDueSoon: asNullableNumber(r.fireDueSoon),
+            fireExpired: asNullableNumber(r.fireExpired),
+            activePtw: asNullableNumber(r.activePtw),
+            accidentsYtd: asNullableNumber(r.accidentsYtd),
+            audiometryDone: asNullableNumber(r.audiometryDone),
+            audiometryTotal: asNullableNumber(r.audiometryTotal),
+            psychScore: asNullableNumber(r.psychScore),
+          };
+        })
+        .filter((r) => r.name.length > 0 && r.id.length > 0)
     : null;
   const zoneSafety =
     incomingZoneSafety && incomingZoneSafety.length > 0
