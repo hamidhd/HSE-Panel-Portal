@@ -364,7 +364,12 @@ export async function syncLiveStats(
   config: PortalConfigState
 ): Promise<{ nextStats: RealPortalStats; results: SyncAppStatus[] }> {
   const results: SyncAppStatus[] = [];
-  let nextStats: RealPortalStats = { ...config.stats };
+  let freshStats: RealPortalStats = {
+    ...EMPTY_PORTAL_STATS,
+    kpis: { ...EMPTY_PORTAL_STATS.kpis },
+    appMetrics: {},
+  };
+  let mergedStats: RealPortalStats = { ...config.stats };
   const checkedAt = nowLabelFa();
 
   const summaryUrl = config.summaryApiUrl.trim();
@@ -383,9 +388,12 @@ export async function syncLiveStats(
         });
       } else {
         const json = await res.json();
-        nextStats = sanitizeStatsPayload(json, nextStats);
-        nextStats.sourceLabel = summaryUrl;
-        nextStats.syncedAt = checkedAt;
+        freshStats = sanitizeStatsPayload(json, freshStats);
+        freshStats.sourceLabel = summaryUrl;
+        freshStats.syncedAt = checkedAt;
+        mergedStats = sanitizeStatsPayload(json, mergedStats);
+        mergedStats.sourceLabel = summaryUrl;
+        mergedStats.syncedAt = checkedAt;
         results.push({
           target: 'API تجمیعی مرکزی',
           ok: true,
@@ -434,16 +442,28 @@ export async function syncLiveStats(
         'accidentCategories' in json ||
         'psychDimensions' in json
       ) {
-        nextStats = sanitizeStatsPayload(json, nextStats);
+        freshStats = sanitizeStatsPayload(json, freshStats);
+        mergedStats = sanitizeStatsPayload(json, mergedStats);
       } else {
         const cleaned = sanitizeAppMetrics(json);
         if (cleaned) {
-          nextStats = {
-            ...nextStats,
+          freshStats = {
+            ...freshStats,
             appMetrics: {
-              ...nextStats.appMetrics,
+              ...freshStats.appMetrics,
               [app.id]: {
-                ...(nextStats.appMetrics[app.id] ?? {}),
+                ...(freshStats.appMetrics[app.id] ?? {}),
+                ...cleaned,
+                updatedAt: checkedAt,
+              },
+            },
+          };
+          mergedStats = {
+            ...mergedStats,
+            appMetrics: {
+              ...mergedStats.appMetrics,
+              [app.id]: {
+                ...(mergedStats.appMetrics[app.id] ?? {}),
                 ...cleaned,
                 updatedAt: checkedAt,
               },
@@ -451,7 +471,14 @@ export async function syncLiveStats(
           };
         }
       }
-      nextStats.syncedAt = checkedAt;
+      freshStats.syncedAt = checkedAt;
+      mergedStats.syncedAt = checkedAt;
+      if (!freshStats.sourceLabel) {
+        freshStats.sourceLabel = 'همگام‌سازی خودکار سامانه‌ها';
+      }
+      if (!mergedStats.sourceLabel) {
+        mergedStats.sourceLabel = 'همگام‌سازی خودکار سامانه‌ها';
+      }
       results.push({
         target: app.shortTitle,
         ok: true,
@@ -467,6 +494,14 @@ export async function syncLiveStats(
       });
     }
   }
+
+  const hasAnySuccess = results.some((r) => r.ok);
+  const allSucceeded = results.length > 0 && results.every((r) => r.ok);
+  const nextStats = allSucceeded
+    ? freshStats
+    : hasAnySuccess
+      ? mergedStats
+      : config.stats;
 
   return { nextStats, results };
 }

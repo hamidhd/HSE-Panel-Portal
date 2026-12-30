@@ -21,6 +21,30 @@ export function extractPathFromUrl(url: string): string {
   }
 }
 
+export function deriveStatsEndpointFromUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    let pathname = parsed.pathname.replace(/\/+$/, '');
+    if (pathname.endsWith('/auth')) {
+      pathname = pathname.slice(0, -'/auth'.length);
+    }
+    return `${parsed.origin}${pathname}/api/stats`;
+  } catch {
+    const clean = trimmed.replace(/\/+$/, '').replace(/\/auth$/, '');
+    return clean ? `${clean}/api/stats` : '';
+  }
+}
+
+export function safeGetOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {

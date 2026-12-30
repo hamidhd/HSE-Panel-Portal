@@ -38,6 +38,8 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigState = {
   unitName: 'واحد ایمنی، بهداشت و محیط زیست (HSE)',
   serverHost: 'http://10.1.1.17',
   summaryApiUrl: '',
+  autoSyncEnabled: true,
+  autoSyncIntervalSeconds: 60,
   stats: EMPTY_PORTAL_STATS,
   apps: [
     {

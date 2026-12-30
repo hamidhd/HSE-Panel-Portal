@@ -26,8 +26,12 @@ import {
   SyncAppStatus,
 } from '../types/portal';
 import { mergePortalConfig } from '../utils/configMerge';
-import { copyToClipboard, extractPathFromUrl } from '../utils/format';
-import { sanitizeStatsPayload } from '../utils/liveStats';
+import {
+  copyToClipboard,
+  deriveStatsEndpointFromUrl,
+  extractPathFromUrl,
+} from '../utils/format';
+import { hasConfiguredEndpoints, sanitizeStatsPayload } from '../utils/liveStats';
 
 const INSTALL_TASK_CMD =
   'powershell -ExecutionPolicy Bypass -File .\\scripts\\install-auto-update-task.ps1 -DeployPath "C:\\inetpub\\wwwroot\\danial-hse-portal" -IntervalMinutes 10';
@@ -65,11 +69,18 @@ export function SettingsDeployView({
   const appVersion =
     typeof __PORTAL_APP_VERSION__ !== 'undefined'
       ? __PORTAL_APP_VERSION__
-      : '1.4.1';
+      : '1.5.0';
   const buildCommit =
     typeof __PORTAL_BUILD_COMMIT__ !== 'undefined'
       ? __PORTAL_BUILD_COMMIT__
       : 'local';
+
+  const buildNextConfigWithLatestStats = (
+    currentDraft: PortalConfigState
+  ): PortalConfigState => ({
+    ...currentDraft,
+    stats: config.stats,
+  });
 
   const handleAppChange = (
     appId: string,
@@ -83,6 +94,13 @@ export function SettingsDeployView({
         const updated = { ...app, [field]: value };
         if (field === 'url') {
           updated.pathLabel = extractPathFromUrl(value);
+          if (!STATS_EXCLUDED_APP_IDS.includes(app.id)) {
+            const prevDerived = deriveStatsEndpointFromUrl(app.url);
+            const currentEndpoint = (app.statsEndpoint ?? '').trim();
+            if (!currentEndpoint || currentEndpoint === prevDerived) {
+              updated.statsEndpoint = deriveStatsEndpointFromUrl(value);
+            }
+          }
         }
         return updated;
       }),
@@ -90,15 +108,29 @@ export function SettingsDeployView({
   };
 
   const handleSave = () => {
-    onUpdateConfig(draft);
+    const nextConfig = buildNextConfigWithLatestStats(draft);
+    onUpdateConfig(nextConfig);
+    setDraft(nextConfig);
     setSavedNotice(true);
-    setNotice('تنظیمات آدرس سامانه‌ها و منابع داده ذخیره شد.');
+    if (
+      nextConfig.autoSyncEnabled !== false &&
+      hasConfiguredEndpoints(nextConfig)
+    ) {
+      onSyncNow(nextConfig);
+      setNotice(
+        'تنظیمات ذخیره شد و همگام‌سازی خودکار آمار بین تمام بخش‌های پورتال آغاز شد.'
+      );
+    } else {
+      setNotice('تنظیمات آدرس سامانه‌ها و منابع داده ذخیره شد.');
+    }
     window.setTimeout(() => setSavedNotice(false), 2200);
   };
 
   const handleSaveAndSync = () => {
-    onUpdateConfig(draft);
-    onSyncNow(draft);
+    const nextConfig = buildNextConfigWithLatestStats(draft);
+    onUpdateConfig(nextConfig);
+    setDraft(nextConfig);
+    onSyncNow(nextConfig);
   };
 
   const handleClearStats = () => {
@@ -210,13 +242,21 @@ export function SettingsDeployView({
       ...prev,
       apps: prev.apps.map((app) => {
         const path = extractPathFromUrl(app.url);
+        const nextUrl = `${cleanHost}${path.startsWith('/') ? path : `/${path}`}`;
+        const nextEndpoint = STATS_EXCLUDED_APP_IDS.includes(app.id)
+          ? ''
+          : deriveStatsEndpointFromUrl(nextUrl);
         return {
           ...app,
-          url: `${cleanHost}${path.startsWith('/') ? path : `/${path}`}`,
+          url: nextUrl,
           pathLabel: path,
+          statsEndpoint: nextEndpoint,
         };
       }),
     }));
+    setNotice(
+      'آدرس پایه و مسیر API آمار همه سامانه‌ها بر اساس سرور جدید به‌روزرسانی شد. برای اعمال سراسری، «ذخیره تغییرات» را بزنید.'
+    );
   };
 
   return (
@@ -365,6 +405,47 @@ export function SettingsDeployView({
           </div>
         </div>
 
+        {/* Global Auto-Sync Across All Portal Sections */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.autoSyncEnabled !== false}
+              onChange={(e) =>
+                setDraft({ ...draft, autoSyncEnabled: e.target.checked })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-cyan-800 focus:ring-cyan-700"
+            />
+            <span className="text-xs leading-relaxed">
+              <span className="block font-semibold text-slate-900">
+                همگام‌سازی خودکار سراسری بین همه بخش‌های پورتال
+              </span>
+              <span className="text-slate-500">
+                پس از اتصال، داده‌های واقعی به‌صورت خودکار بین داشبورد مرکزی، فهرست سامانه‌ها، تحلیل و نمودارها و نمایشگر داخلی مشترک و به‌روز می‌شوند.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-700 shrink-0">
+            <span className="whitespace-nowrap">بازه به‌روزرسانی:</span>
+            <select
+              value={draft.autoSyncIntervalSeconds ?? 60}
+              disabled={draft.autoSyncEnabled === false}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  autoSyncIntervalSeconds: Number(e.target.value),
+                })
+              }
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-700/20 disabled:opacity-50"
+            >
+              <option value={30}>هر ۳۰ ثانیه</option>
+              <option value={60}>هر ۱ دقیقه</option>
+              <option value={120}>هر ۲ دقیقه</option>
+              <option value={300}>هر ۵ دقیقه</option>
+            </select>
+          </label>
+        </div>
+
         {/* Live sync result list */}
         {syncResults.length > 0 && (
           <div className="pt-3 border-t border-slate-100 space-y-1.5">
@@ -447,7 +528,7 @@ export function SettingsDeployView({
             onClick={applyServerHostToAll}
             className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            اعمال روی آدرس همه ۷ سامانه
+            اعمال روی لینک و API همه سامانه‌ها
           </button>
           <button
             type="button"

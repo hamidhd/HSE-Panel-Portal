@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AppsCatalogView } from './components/AppsCatalogView';
@@ -7,7 +7,11 @@ import { OverviewView } from './components/OverviewView';
 import { QuickEditModal } from './components/QuickEditModal';
 import { SettingsDeployView } from './components/SettingsDeployView';
 import { Sidebar } from './components/Sidebar';
-import { DEFAULT_PORTAL_CONFIG, STORAGE_KEY } from './data/defaultPortalData';
+import {
+  DEFAULT_PORTAL_CONFIG,
+  STATS_EXCLUDED_APP_IDS,
+  STORAGE_KEY,
+} from './data/defaultPortalData';
 import {
   HeadlineKpis,
   PortalConfigState,
@@ -15,6 +19,7 @@ import {
   SyncAppStatus,
 } from './types/portal';
 import { mergePortalConfig } from './utils/configMerge';
+import { safeGetOrigin } from './utils/format';
 import { hasConfiguredEndpoints, syncLiveStats } from './utils/liveStats';
 
 const VIEW_LABELS: Record<PortalView, string> = {
@@ -28,7 +33,7 @@ const VIEW_LABELS: Record<PortalView, string> = {
 const CURRENT_APP_VERSION =
   typeof __PORTAL_APP_VERSION__ !== 'undefined'
     ? __PORTAL_APP_VERSION__
-    : '1.4.1';
+    : '1.5.0';
 
 const CURRENT_BUILD_VERSION =
   typeof __PORTAL_BUILD_VERSION__ !== 'undefined'
@@ -58,6 +63,11 @@ export default function App() {
     string | null
   >(null);
 
+  const syncingRef = useRef(false);
+  const lastSyncAttemptRef = useRef(0);
+  const configRef = useRef(config);
+  configRef.current = config;
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
@@ -68,7 +78,8 @@ export default function App() {
 
   const handleSyncNow = useCallback(
     async (overrideConfig?: PortalConfigState) => {
-      const targetConfig = overrideConfig ?? config;
+      if (syncingRef.current) return;
+      const targetConfig = overrideConfig ?? configRef.current;
       if (!hasConfiguredEndpoints(targetConfig)) {
         setSyncResults([
           {
@@ -83,17 +94,71 @@ export default function App() {
         ]);
         return;
       }
+      syncingRef.current = true;
+      lastSyncAttemptRef.current = Date.now();
       setSyncing(true);
       try {
         const { nextStats, results } = await syncLiveStats(targetConfig);
         setSyncResults(results);
         setConfig((prev) => ({ ...prev, stats: nextStats }));
       } finally {
+        syncingRef.current = false;
         setSyncing(false);
       }
     },
-    [config]
+    []
   );
+
+  // Centralized automatic sync across all portal views (mount, interval, focus, and embedded app updates)
+  const autoSyncEnabled = config.autoSyncEnabled !== false;
+  const autoSyncIntervalMs =
+    Math.max(15, config.autoSyncIntervalSeconds ?? 60) * 1000;
+  const endpointsReady = hasConfiguredEndpoints(config);
+
+  useEffect(() => {
+    if (!autoSyncEnabled || !endpointsReady) return;
+    void handleSyncNow();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void handleSyncNow();
+      }
+    }, autoSyncIntervalMs);
+
+    const onVisibilityOrFocus = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastSyncAttemptRef.current > 10_000
+      ) {
+        void handleSyncNow();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+
+    const onMessage = (event: MessageEvent) => {
+      const allowedOrigins = new Set<string>();
+      const hostOrigin = safeGetOrigin(configRef.current.serverHost);
+      if (hostOrigin) allowedOrigins.add(hostOrigin);
+      for (const app of configRef.current.apps) {
+        if (STATS_EXCLUDED_APP_IDS.includes(app.id)) continue;
+        const appOrigin = safeGetOrigin(app.url);
+        if (appOrigin) allowedOrigins.add(appOrigin);
+      }
+      if (!allowedOrigins.has(event.origin)) return;
+      const data = event.data as { type?: string } | null;
+      if (data && data.type === 'HSE_DATA_UPDATED') {
+        void handleSyncNow();
+      }
+    };
+    window.addEventListener('message', onMessage);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('message', onMessage);
+    };
+  }, [autoSyncEnabled, autoSyncIntervalMs, endpointsReady, handleSyncNow]);
 
   // Periodically check /version.json in production so open tabs detect newly deployed GitHub updates.
   useEffect(() => {
@@ -144,6 +209,14 @@ export default function App() {
   const handleNavigate = (view: PortalView) => {
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (
+      configRef.current.autoSyncEnabled !== false &&
+      hasConfiguredEndpoints(configRef.current) &&
+      (view === 'overview' || view === 'apps' || view === 'analytics') &&
+      Date.now() - lastSyncAttemptRef.current > 10_000
+    ) {
+      void handleSyncNow();
+    }
   };
 
   const handleTogglePin = (appId: string) => {
@@ -241,14 +314,37 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setQuickEditOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            ثبت آمار واقعی
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {endpointsReady && (
+              <button
+                type="button"
+                onClick={() => void handleSyncNow()}
+                disabled={syncing}
+                title={
+                  config.stats.syncedAt
+                    ? `آخرین همگام‌سازی: ${config.stats.syncedAt}`
+                    : 'همگام‌سازی زنده آمار از سامانه‌های متصل'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">
+                  {syncing ? 'در حال همگام‌سازی...' : 'همگام‌سازی'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setQuickEditOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              ثبت آمار واقعی
+            </button>
+          </div>
         </header>
 
         {/* Main Content Canvas */}

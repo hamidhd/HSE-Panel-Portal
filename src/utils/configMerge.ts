@@ -82,6 +82,16 @@ export function mergePortalConfig(
     serverHost: saved.serverHost ?? DEFAULT_PORTAL_CONFIG.serverHost,
     summaryApiUrl:
       typeof saved.summaryApiUrl === 'string' ? saved.summaryApiUrl : '',
+    autoSyncEnabled:
+      typeof saved.autoSyncEnabled === 'boolean'
+        ? saved.autoSyncEnabled
+        : DEFAULT_PORTAL_CONFIG.autoSyncEnabled,
+    autoSyncIntervalSeconds:
+      typeof saved.autoSyncIntervalSeconds === 'number' &&
+      Number.isFinite(saved.autoSyncIntervalSeconds) &&
+      saved.autoSyncIntervalSeconds >= 15
+        ? Math.round(saved.autoSyncIntervalSeconds)
+        : DEFAULT_PORTAL_CONFIG.autoSyncIntervalSeconds,
     apps: mergedApps,
     stats: saved.stats
       ? sanitizeStatsPayload(saved.stats, EMPTY_PORTAL_STATS)

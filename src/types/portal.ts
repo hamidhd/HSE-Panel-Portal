@@ -124,6 +124,8 @@ export interface PortalConfigState {
   unitName: string;
   serverHost: string;
   summaryApiUrl: string;
+  autoSyncEnabled?: boolean;
+  autoSyncIntervalSeconds?: number;
   apps: PortalAppItem[];
   stats: RealPortalStats;
 }
